@@ -123,9 +123,15 @@ G.capFix = (t, y, room = 0) => {
   }
   const o = room - G.space(t, y), D = S.T[t].dead; if (o > 0 && G.ai(t) && D[y] > 0) { const m = Math.min(o, D[y]); D[y] -= m; D[y + 1] = (D[y + 1] || 0) + Math.round(m); }   // AI teams push the rest into next year
 };
+// a released player with under four years goes to waivers: bad teams that could use him get first call
+G.waive = (p, from) => {
+  if (p.t !== 'FA' || p.ex >= 4 || p.ovr < 65 || G.r() > (p.ovr < 70 ? .18 : p.ovr < 74 ? .4 : p.ovr < 78 ? .7 : .95)) return null;
+  const l = Object.keys(S.T).filter(t => t !== from && G.ai(t) && G.space(t) > G.minSal(p.ex) && p.ovr > (G.ros(t).filter(q => q.pos === p.pos).sort((a, b) => b.ovr - a.ovr)[IDEAL[p.pos] - 1]?.ovr || 0)).sort((a, b) => (S.pw[b] || 0) - (S.pw[a] || 0)).slice(0, 5); if (!l.length) return null;
+  const o = G.pick(l); G.place(p, o); p.con = G.minCon(p, G.capY() > S.year ? 2 : 1); G.fixRoster(o); if (!S.T[p.t] || p.t === from) return null; G.news(`${S.T[o].nick} claim ${p.pos} ${p.n} off waivers from the ${S.T[from].nick}.`, 'Transactions'); return o;
+};
 G.fixRoster = (t, final) => {                                    // get to 53 with enough bodies everywhere
   if (S.phase === 'pre' || S.phase === 'week' || S.phase === 'playoffs' || final) {
-    let l = G.ros(t); const max = 53; while (l.length > max) { const c = {}; l.forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const k = l.filter(p => c[p.pos] > MINP[p.pos] && !(p.dy === S.year && p.dr <= 3)).sort((a, b) => (a.ovr + (a.pot - a.ovr) * .35 + (IDEAL[a.pos] - c[a.pos]) * 1.6 + G.dead(a)[0] / 900) - (b.ovr + (b.pot - b.ovr) * .35 + (IDEAL[b.pos] - c[b.pos]) * 1.6 + G.dead(b)[0] / 900))[0]; if (!k) break; G.cut(k, false, true); if (G.age(k) <= 24 && k.ovr < 70 && S.PS[t].length < 16) G.toPS(k, t); l = G.ros(t); }
+    let l = G.ros(t); const max = 53; while (l.length > max) { const c = {}; l.forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const k = l.filter(p => c[p.pos] > MINP[p.pos] && !(p.dy === S.year && p.dr <= 3)).sort((a, b) => (a.ovr + (a.pot - a.ovr) * .35 + (IDEAL[a.pos] - c[a.pos]) * 1.6 + G.dead(a)[0] / 900) - (b.ovr + (b.pot - b.ovr) * .35 + (IDEAL[b.pos] - c[b.pos]) * 1.6 + G.dead(b)[0] / 900))[0]; if (!k) break; G.cut(k, false, true); if (!(t === G.ut() && G.waive(k, t)) && G.age(k) <= 24 && k.ovr < 70 && S.PS[t].length < 16) G.toPS(k, t); l = G.ros(t); }
   }
   for (const pos of POS) { let n = G.ros(t).filter(p => p.pos === pos).length; while (n < MINP[pos] && S.R[t].length < 90) { const up = G.pss(t).filter(p => p.pos === pos).sort((a, b) => b.ovr - a.ovr)[0], fa = G.cheap(pos, t)[0]; const p = up && (!fa || up.ovr >= fa.ovr - 2) ? up : fa; if (!p) { const q = G.mkFill(pos); G.place(q, t); q.con = G.minCon(q); } else { G.place(p, t); p.con = G.minCon(p); } n++; } }
   if (final || S.phase === 'week' || S.phase === 'pre') { let g = 0; while (S.R[t].length < 53 && g++ < 30) { const c = {}; G.ros(t).forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const p = POS.flatMap(x => c[x] < IDEAL[x] + 1 ? G.cheap(x, t).slice(0, 1) : []).sort((a, b) => b.ovr - a.ovr)[0]; if (!p) break; G.place(p, t); p.con = G.minCon(p); } while (S.R[t].length > 53 && t !== G.ut()) { const p = G.ros(t).sort((a, b) => a.ovr - b.ovr)[0]; G.cut(p, false, true); } }
