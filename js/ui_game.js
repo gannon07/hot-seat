@@ -1,7 +1,8 @@
 // Game day: scoreboard, drive tracker, play feed, decisions, other scores.
 let GM = null;
-A.kick = () => {
-  if (G.ready().length) { toast(G.ready()[0]); return; } const x = G.myGame(); if (!x || x.done) return A.adv(); Save.now();
+A.kick = () => gate(kick_);
+const kick_ = () => {
+  if (G.ready().length) { toast(G.ready()[0]); return; } const x = G.myGame(); if (!x || x.done) return adv_(); Save.now();
   const g = G.kickoff(true); const oth = []; for (const o of G.gamesNow()) if (o !== x && !o.done) { const q = G.newGame(o.a, o.h, { playoff: S.phase === 'playoffs' }); q.fin(); G.recordGame(o, q); oth.push({ a: o.a, h: o.h, qs: q.qs, as: o.as, hs: o.hs }); } if (S.phase === 'playoffs') { }
   GM = { g, oth, sp: 1, e: null, tab: 'plays', path: [], fin: 0 }; UI.v = 'game'; V.game(1); scrollTo(0, 0); GM.tm = setTimeout(tickG, 900);
 };
