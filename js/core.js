@@ -1,0 +1,186 @@
+// Hot Seat: core state, helpers, ratings, contracts. Runs in the browser and in node.
+var EVENTS = typeof EVENTS === 'undefined' ? [] : EVENTS;
+var S = null;                       // the whole save
+const G = {};                       // engine namespace
+const START = 2026, SEASONS = 20;
+
+// ---------- random (seeded, stored in the save so reloads repeat) ----------
+G.r = () => { let t = (S.rng = (S.rng + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+G.ri = (a, b) => a + Math.floor(G.r() * (b - a + 1));
+G.pick = a => a[Math.floor(G.r() * a.length)];
+G.nrm = (m = 0, s = 1) => m + s * Math.sqrt(-2 * Math.log(1 - G.r())) * Math.cos(6.283185 * G.r());
+G.wpick = (a, f) => { let t = 0; const w = a.map(x => { const v = Math.max(0, f(x)); t += v; return v; }); let u = G.r() * t; for (let i = 0; i < a.length; i++) { u -= w[i]; if (u <= 0) return a[i]; } return a[a.length - 1]; };
+G.shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(G.r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const sum = (a, f = x => x) => a.reduce((s, x) => s + f(x), 0);
+const avg = (a, f = x => x) => a.length ? sum(a, f) / a.length : 0;
+const R1 = v => Math.round(v * 10) / 10;
+
+// ---------- positions ----------
+const POS = ['QB', 'RB', 'WR', 'TE', 'OT', 'OG', 'C', 'EDGE', 'DT', 'LB', 'CB', 'S', 'K', 'P'];
+const OFFP = ['QB', 'RB', 'WR', 'TE', 'OT', 'OG', 'C'], DEFP = ['EDGE', 'DT', 'LB', 'CB', 'S'];
+const STARTERS = { QB: 1, RB: 1, WR: 3, TE: 1, OT: 2, OG: 2, C: 1, EDGE: 2, DT: 2, LB: 2, CB: 3, S: 2, K: 1, P: 1 };
+const IDEAL = { QB: 3, RB: 4, WR: 6, TE: 3, OT: 4, OG: 4, C: 2, EDGE: 5, DT: 5, LB: 6, CB: 5, S: 4, K: 1, P: 1 };
+const MINP = { QB: 2, RB: 3, WR: 5, TE: 2, OT: 3, OG: 3, C: 1, EDGE: 4, DT: 4, LB: 4, CB: 4, S: 3, K: 1, P: 1 };
+const SK = {
+  QB: ['Arm', 'Accuracy', 'Deep ball', 'Decisions', 'Pocket', 'Mobility'], RB: ['Speed', 'Power', 'Vision', 'Elusiveness', 'Hands', 'Pass pro'],
+  WR: ['Speed', 'Routes', 'Hands', 'Release', 'Contested', 'After catch'], TE: ['Speed', 'Routes', 'Hands', 'Contested', 'Run block', 'Pass block'],
+  OL: ['Pass block', 'Run block', 'Strength', 'Footwork', 'Awareness', 'Discipline'], DL: ['Pass rush', 'Run stop', 'Strength', 'Burst', 'Moves', 'Motor'],
+  LB: ['Tackling', 'Coverage', 'Run fits', 'Blitz', 'Speed', 'Awareness'], CB: ['Man', 'Zone', 'Speed', 'Ball skills', 'Press', 'Tackling'],
+  S: ['Zone', 'Man', 'Range', 'Ball skills', 'Tackling', 'Run support'], K: ['Power', 'Accuracy', 'Consistency', 'Clutch'], P: ['Power', 'Accuracy', 'Consistency', 'Clutch']
+};
+G.skn = pos => SK[pos] || (pos === 'EDGE' || pos === 'DT' ? SK.DL : SK.OL);
+const PHYS = { QB: [0, 5], RB: [0, 3], WR: [0, 5], TE: [0], OT: [3], OG: [3], C: [3], EDGE: [3], DT: [3], LB: [4], CB: [2], S: [2], K: [0], P: [0] };
+// share of the cap a 97-rated player commands, and how steep the curve is
+// (fitted to real veteran deals signed in 2025 and 2026)
+const MKT = { QB: [20.5, 1.2], RB: [6.8, 1.4], WR: [14.2, 1.3], TE: [6.8, 1.1], OT: [11.4, 1.25], OG: [9.8, 1.45], C: [8.4, 1.45], EDGE: [15, 1.45], DT: [11.6, 1.3], LB: [7.6, 1.35], CB: [11.2, 1.4], S: [8.8, 1.45], K: [2.3, 1], P: [1.5, 1] };
+const PEAK = { QB: 34, RB: 26, WR: 29, TE: 30, OT: 31, OG: 31, C: 32, EDGE: 29, DT: 30, LB: 29, CB: 28, S: 30, K: 39, P: 39 };
+const TRAITS = ['Leader', 'Quiet pro', 'Competitor', 'Wants the ball', 'Money first', 'Loyal', 'Film junkie', 'Raw', 'Streaky', 'Ironman', 'Ring chaser', 'Mentor'];
+
+// ---------- lookups ----------
+G.team = t => S.T[t];
+G.age = p => { const [y, m] = p.b.split('-').map(Number); return S.year - y - (m > 9 ? 1 : 0); };
+G.ros = t => S.R[t].map(i => S.P[i]);                         // active roster (53)
+G.pss = t => (S.PS[t] || []).map(i => S.P[i]);
+G.all = () => Object.values(S.P);
+G.user = () => S.U;
+G.ut = () => S.U.team;                                         // user team or null
+G.gm = () => S.U.mode === 'gm' && !!S.U.team;
+G.full = t => { const x = S.T[t]; return x.city + ' ' + x.nick; };
+G.absw = () => (S.year - START - (['fa', 'scout', 'draft', 'camp'].includes(S.phase) ? 1 : 0)) * 60 + (S.phase === 'week' ? S.week : ({ pre: 0, playoffs: 19 + (S.pr || 0), end: 24, staff: 25, resign: 27, fa: 29, scout: 33, draft: 36, camp: 38, out: 5 })[S.phase] || 0);
+G.last = n => { const a = n.split(' '); return /^(Jr\.?|Sr\.?|II|III|IV|V)$/.test(a[a.length - 1]) && a.length > 2 ? a[a.length - 2] : a[a.length - 1]; };
+G.money = k => { if (!Math.round(k)) return '$0'; const a = Math.abs(k), s = k < 0 ? '-' : ''; return a >= 1000 ? s + '$' + (a / 1000).toFixed(a >= 99950 ? 0 : 1) + 'M' : s + '$' + Math.round(a) + 'K'; };
+G.news = (txt, tag = 'League', big = 0) => { S.news.unshift({ y: S.year, w: S.phase === 'week' ? S.week : S.phase, t: txt, g: tag, b: big }); if (S.news.length > 160) S.news.length = 160; };
+G.diff = () => (S.U.diff - 50) / 50;                           // -1 forgiving .. +1 brutal
+
+// ---------- roster moves ----------
+G.place = (p, t) => { G.unplace(p); p.t = t; p.ps = 0; if (t !== 'FA' && t !== 'RET') S.R[t].push(p.i); };
+G.unplace = p => { if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };
+G.toPS = (p, t) => { G.unplace(p); p.t = t; p.ps = 1; S.PS[t].push(p.i); if (!p.con) p.con = G.minCon(p, 1); };
+G.retire = p => { G.unplace(p); p.t = 'RET'; p.con = null; p.ry = S.year; };
+
+// ---------- effective rating ----------
+G.eff = p => p.ovr + (p.formW > 0 ? p.form : 0) + clamp((p.mor - 60) / 22, -2.2, 1.6);
+G.auto = (t, keepOrder) => {
+  const d = S.T[t].dep = S.T[t].dep || {}, ros = G.ros(t);
+  for (const pos of POS) {
+    const l = ros.filter(p => p.pos === pos);
+    if (keepOrder && d[pos]) { const o = d[pos].filter(i => l.some(p => p.i === i)); for (const p of l.filter(p => !o.includes(p.i)).sort((a, b) => b.ovr - a.ovr)) { const k = o.findIndex(i => S.P[i].ovr < p.ovr); k < 0 ? o.push(p.i) : o.splice(k, 0, p.i); } d[pos] = o; }
+    else d[pos] = l.sort((a, b) => (b.ovr + (b.snaps ? 2 : 0)) - (a.ovr + (a.snaps ? 2 : 0))).map(p => p.i);
+  }
+};
+const SUBS = { OT: ['OG', 'C'], OG: ['C', 'OT'], C: ['OG', 'OT'], EDGE: ['DT', 'LB'], DT: ['EDGE'], LB: ['S', 'EDGE'], CB: ['S'], S: ['CB', 'LB'], RB: ['WR'], WR: ['TE', 'RB'], TE: ['OT', 'WR'], QB: ['RB'], K: ['P'], P: ['K'] };
+// healthy lineup for a position; pulls emergency players from neighbours when thin
+G.line = (t, pos, n) => {
+  const d = S.T[t].dep || {}; let l = (d[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.inj && !p.hold);
+  if (l.length < n) l = l.concat(G.pss(t).filter(p => p.pos === pos && !p.inj));
+  l = l.slice(0, n);
+  for (const q of SUBS[pos]) { if (l.length >= n) break; const x = (d[q] || []).map(i => S.P[i]).filter(p => p && !p.inj && !l.includes(p)).slice(STARTERS[q]); for (const p of x) if (l.length < n) l.push(p); }
+  while (l.length < n) l.push(G.ghost(pos));
+  return l;
+};
+G.ghost = pos => ({ i: 0, n: 'Emergency ' + pos, pos, ovr: 48, pot: 48, sk: [48, 48, 48, 48, 48, 48], mor: 60, form: 0, formW: 0, st: {}, ghost: 1 });
+const oop = (p, pos) => p.pos === pos ? 0 : -9;
+
+// Unit ratings: every number in a game comes from these.
+G.units = t => {
+  const L = (pos, n) => G.line(t, pos, n), sk = (p, pos, ix) => { const e = G.eff(p) - p.ovr + oop(p, pos); return avg(ix, i => p.sk[i]) * .6 + p.ovr * .4 + e; };
+  const qb = L('QB', 1)[0], rb = L('RB', 2), wr = L('WR', 4), te = L('TE', 2), ot = L('OT', 2), og = L('OG', 2), c = L('C', 1);
+  const ed = L('EDGE', 3), dt = L('DT', 3), lb = L('LB', 3), cb = L('CB', 3), s = L('S', 2), k = L('K', 1)[0], pu = L('P', 1)[0];
+  const W = (a, w, f) => sum(a, (x) => 0) + a.slice(0, w.length).reduce((q, x, i) => q + f(x) * w[i], 0) / sum(w);
+  const ol = [...ot.map(p => ['OT', p]), ...og.map(p => ['OG', p]), ['C', c[0]]];
+  const rec = W(wr, [.42, .32, .2, .06], p => sk(p, 'WR', [0, 1, 2, 3])), tr = W(te, [.85, .15], p => sk(p, 'TE', [1, 2, 3]));
+  return {
+    t, qb, rbs: rb, wrs: wr, tes: te, ol: ol.map(x => x[1]), eds: ed, dts: dt, lbs: lb, cbs: cb, ss: s, k, pu,
+    q: G.eff(qb) + oop(qb, 'QB'), qa: sk(qb, 'QB', [1, 3]), qd: sk(qb, 'QB', [0, 2]), qp: sk(qb, 'QB', [4]), qm: qb.sk[5], qi: sk(qb, 'QB', [3]),
+    rush: W(rb, [.72, .28], p => sk(p, 'RB', [0, 1, 2, 3])), rec, tr, recv: rec * .76 + tr * .24, deep: W(wr, [.45, .35, .2], p => sk(p, 'WR', [0, 4])), yac: W(wr, [.45, .35, .2], p => sk(p, 'WR', [5])),
+    pb: W(ol, [.24, .24, .17, .17, .18], x => sk(x[1], x[0], [0, 3])), rb: W([...ol, ['TE', te[0]]], [.17, .17, .2, .2, .18, .08], x => x[0] === 'TE' ? sk(x[1], 'TE', [4]) : sk(x[1], x[0], [1, 2])),
+    pr: W([...ed.map(p => ['EDGE', p]), ...dt.map(p => ['DT', p])], [.34, .28, .08, .18, .1, .02], x => sk(x[1], x[0], [0, 4])),
+    rs: W([['DT', dt[0]], ['DT', dt[1]], ['EDGE', ed[0]], ['EDGE', ed[1]], ['LB', lb[0]], ['LB', lb[1]], ['S', s[0]]], [.2, .16, .13, .11, .17, .14, .09], x => x[0] === 'LB' ? sk(x[1], 'LB', [0, 2]) : x[0] === 'S' ? sk(x[1], 'S', [4, 5]) : sk(x[1], x[0], [1, 2])),
+    cv: W([['CB', cb[0]], ['CB', cb[1]], ['CB', cb[2]], ['S', s[0]], ['S', s[1]], ['LB', lb[0]]], [.27, .22, .14, .16, .12, .09], x => x[0] === 'LB' ? sk(x[1], 'LB', [1]) : sk(x[1], x[0], [0, 1])),
+    dd: W([['CB', cb[0]], ['CB', cb[1]], ['S', s[0]], ['S', s[1]]], [.25, .2, .32, .23], x => x[0] === 'S' ? sk(x[1], 'S', [2]) : sk(x[1], 'CB', [2])),
+    kr: G.eff(k) + oop(k, 'K'), pn: G.eff(pu) + oop(pu, 'P')
+  };
+};
+G.off = u => u.q * .36 + u.recv * .2 + u.pb * .2 + u.rb * .12 + u.rush * .12;
+G.def = u => u.pr * .34 + u.cv * .4 + u.rs * .26;
+G.str = t => { const u = G.units(t); const o = G.off(u), d = G.def(u); return { o, d, ovr: o * .55 + d * .45, u }; };
+G.power = () => Object.keys(S.T).map(t => ({ t, ...G.str(t) })).sort((a, b) => b.ovr - a.ovr);
+
+// ---------- contracts (thousands) ----------
+// con.y rows: [year, base, proration, other bonus, guaranteed part of base, void]
+G.cap = y => { if (!S.cap[y]) { let k = Math.max(...Object.keys(S.cap).map(Number)); while (k < y) { S.cap[k + 1] = Math.round(S.cap[k] * (1.055 + ((k * 7) % 5) * .006) / 100) * 100; k++; } } return S.cap[y]; };
+G.minSal = (ex, y = S.year) => Math.round((885 + Math.min(ex, 7) * 65 + (ex > 0 ? 60 : 0)) * Math.pow(G.cap(y) / G.cap(START), .85));
+G.row = (p, y) => p.con && p.con.y.find(r => r[0] === y);
+G.hit = (p, y = S.year) => { const r = G.row(p, y); return r ? r[1] + r[2] + r[3] : 0; };
+G.yrsLeft = (p, y = S.year) => p.con ? Math.max(0, p.con.end - y + 1) : 0;
+G.expiring = p => p.con && p.con.end === S.year;
+G.minCon = (p, yrs = 1, y0 = S.year) => { const y = []; for (let i = 0; i < yrs; i++) y.push([y0 + i, G.minSal(p.ex + i, y0 + i), 0, 0, 0, 0]); return { s: y0, end: y0 + yrs - 1, apy: y[0][1], tp: 'min', y }; };
+// share of this year's salary already paid out
+G.paid = y => y > S.year ? 0 : y < S.year ? 1 : S.phase === 'week' ? clamp((S.week - 1) / 18, 0, 1) : ['playoffs', 'end', 'staff', 'resign'].includes(S.phase) ? 1 : 0;
+G.inCost = (p, y) => { const r = G.row(p, y); return r ? (r[1] + r[3]) * (1 - G.paid(y)) : 0; };   // what a new team would owe
+G.dead = (p, y = S.year, j1 = false) => {                        // cut cost: [this year, next year]
+  if (!p.con) return [0, 0]; let a = 0, b = 0;
+  for (const r of p.con.y) if (r[0] >= y) { if (j1 && r[0] > y) b += r[2]; else a += r[2]; a += r[5] ? 0 : Math.max(r[4], Math.round((r[1] + r[3]) * G.paid(r[0]))); }
+  return [a, b];
+};
+G.deadTrade = (p, y = S.year) => sum((p.con ? p.con.y : []).filter(r => r[0] >= y), r => r[2] + Math.round((r[1] + r[3]) * G.paid(r[0])));
+G.used = (t, y = S.year) => {
+  const hits = G.ros(t).map(p => G.hit(p, y)).sort((a, b) => b - a), off = !['pre', 'week', 'playoffs', 'end'].includes(S.phase) && y === S.year || y > S.year;
+  const top = off ? hits.slice(0, 51) : hits; const x = S.T[t]; return sum(top) + (x.dead[y] || 0);
+};
+G.rollOf = (t, y) => { const x = S.T[t]; if (x.roll[y] !== undefined || y !== S.year + 1) return x.roll[y] || 0; if (!['playoffs', 'end', 'staff', 'resign'].includes(S.phase)) return 0; return Math.round(clamp(G.cap(S.year) + (x.roll[S.year] || 0) - sum(G.ros(t), p => G.hit(p, S.year)) - (x.dead[S.year] || 0), -30000, 60000)); };
+G.space = (t, y = S.year) => { const x = S.T[t]; let v = G.cap(y) + G.rollOf(t, y) - G.used(t, y); if (y > S.year) { const n = G.ros(t).filter(p => G.hit(p, y) > 0).length; v -= Math.max(0, 51 - n) * G.minSal(1, y); } return v; };
+G.addDead = (t, y, v) => { if (v) S.T[t].dead[y] = (S.T[t].dead[y] || 0) + Math.round(v); };
+G.mvPct = (pos, ovr, age) => {                                  // market value, % of cap per year
+  const [top, ex] = MKT[pos], x = clamp((ovr - 61) / 36, 0, 1.03); let v = top * Math.pow(x, ex);
+  if (pos === 'QB' && ovr < 79) v *= clamp((ovr - 62) / 17, .1, 1);
+  const pk = PEAK[pos]; if (age > pk) v *= Math.max(.38, 1 - (age - pk) * (pos === 'QB' ? .06 : pos === 'RB' ? .11 : .09));
+  return Math.max(v, .3);
+};
+G.mv = (p, y = S.year, ovr = p.ovr) => Math.max(G.minSal(p.ex, y), Math.round(G.cap(y) * G.mvPct(p.pos, ovr, G.age(p)) / 1000) * 10);
+G.tagCost = (pos, y = S.year) => {
+  const k = pos === 'OG' || pos === 'C' ? 'OT' : pos === 'P' ? 'K' : pos; const all = G.all().filter(p => (p.pos === k || (k === 'OT' && ['OG', 'C'].includes(p.pos))) && p.con && p.t !== 'FA');
+  const top = all.map(p => p.con.apy).sort((a, b) => b - a).slice(0, 8); return Math.round(avg(top) * .84 / 10) * 10 || 5000;
+};
+// Build a veteran deal. shape: 'even' | 'back' | 'front'; bonus = signing bonus share of total; voids = void years added
+G.makeCon = (p, yrs, apy, o = {}) => {
+  const y0 = o.y0 || S.year, total = apy * yrs, gp = clamp(o.gtd ?? .45, 0, 1), voids = o.voids || 0;
+  let bonus = Math.round(total * clamp(o.bonus ?? gp * .6, 0, .7)); const n = Math.min(5, yrs + voids), pr = Math.round(bonus / n);
+  const w = []; for (let i = 0; i < yrs; i++) w.push(o.shape === 'front' ? yrs - i * .55 : o.shape === 'back' ? 1 + i * .75 : 1 + i * .22);
+  const cash = total - bonus, tw = sum(w), y = [];
+  for (let i = 0; i < yrs; i++) y.push([y0 + i, Math.max(G.minSal(p.ex + i, y0 + i), Math.round(cash * w[i] / tw)), i < n ? pr : 0, 0, 0, 0]);
+  for (let i = 0; i < voids && yrs + i < 5; i++) y.push([y0 + yrs + i, 0, pr, 0, 0, 1]);
+  let g = Math.max(0, total * gp - bonus); for (const r of y) { if (r[5]) continue; const q = Math.min(g, r[1]); r[4] = Math.round(q); g -= q; }
+  return { s: y0, end: y0 + yrs - 1, apy: Math.round(apy), tp: 'vet', g: Math.round(total * gp), y };
+};
+G.extend = (p, con) => {                                        // new years appended after current deal, bonus spread from now
+  const cur = p.con; if (!cur || cur.end < con.s) { p.con = con; return; }
+  const keep = cur.y.filter(r => r[0] >= S.year && !r[5]), old = cur.y.filter(r => r[5]); const y = keep.map(r => r.slice());
+  for (const r of con.y) { const e = y.find(q => q[0] === r[0]); if (e) { e[1] = Math.max(e[1], r[1]); e[2] += r[2]; e[4] = Math.max(e[4], r[4]); } else y.push(r.slice()); }
+  for (const r of old) { const e = y.find(q => q[0] === r[0]); if (e) e[2] += r[2]; else y.push(r); }
+  y.sort((a, b) => a[0] - b[0]); p.con = { ...con, s: S.year, y };
+};
+G.restructure = (p, voids = 0, test = false) => {               // base to bonus
+  const r = G.row(p, S.year); if (!r) return 0; const m = G.minSal(p.ex), conv = r[1] - m; if (conv < 500) return 0;
+  const left = p.con.y.filter(x => x[0] >= S.year && !x[5]).length, n = Math.min(5, left + voids), sv = Math.round(conv - conv / n); if (n < 2) return 0; if (test) return sv;
+  r[1] = m; r[4] = Math.min(r[4], m); const pr = Math.round(conv / n);
+  for (let i = 0; i < n; i++) { let e = p.con.y.find(x => x[0] === S.year + i); if (!e) { e = [S.year + i, 0, 0, 0, 0, 1]; p.con.y.push(e); } e[2] += pr; }
+  p.con.rs = S.year; return sv;
+};
+G.cut = (p, j1 = false, quiet = false) => {
+  const t = p.t; if (!S.T[t]) return; if (!p.ps) { const [a, b] = G.dead(p, S.year, j1); G.addDead(t, S.year, a); G.addDead(t, S.year + 1, b); if (a + b > 8000 || p.ovr >= 82) G.news(`${G.full(t)} release ${p.pos} ${p.n}.`, 'Transactions', p.ovr >= 82); if (t === G.ut() && !quiet) G.log('cut', p, t); }
+  G.unplace(p); p.t = 'FA'; p.ps = 0; p.con = null; p.req = 0; p.hold = 0; p.cb = [t, S.year];
+};
+G.log = (k, p, t, x = {}) => { S.txn.unshift({ y: S.year, w: S.phase === 'week' ? 'Week ' + S.week : S.phase, k, n: p ? p.n : '', pos: p ? p.pos : '', i: p ? p.i : 0, t, ...x }); if (S.txn.length > 250) S.txn.length = 250; };
+G.sign = (p, t, con, ext) => { if (ext && p.t === t) G.extend(p, con); else { G.place(p, t); p.con = con; } p.mor = clamp(p.mor + 8, 0, 100); p.pay = 0; p.hold = 0; p.req = 0; G.auto(t, t === G.ut()); };
+
+// ---------- direction: what each AI front office is trying to do ----------
+G.direction = t => {
+  const x = S.T[t], pw = S.pw && S.pw[t] ? S.pw[t] : 16, w = x.w + x.t2 * .5, g = x.w + x.l + x.t2, wp = g ? w / g : .5, qb = G.line(t, 'QB', 1)[0];
+  const age = avg(G.ros(t).filter(p => p.ovr >= 76), G.age) || 27; let s = (17 - pw) * .09 + (g >= 4 ? (wp - .5) * Math.min(g, 12) * .32 : (x.lw || .5) * 1.4 - .7) + (qb.ovr - 80) * .05 - (age < 26 ? .15 : 0);
+  if (g >= 13 && wp < .3) s -= 1; if (['resign', 'fa', 'scout', 'draft', 'camp', 'staff'].includes(S.phase)) s = (17 - pw) * .09 + ((x.lw || .5) - .5) * 2.6 + (qb.ovr - 80) * .05;
+  return s > .95 ? 'contend' : s > .2 ? 'push' : s > -.6 ? 'middle' : s > -1.4 ? 'rebuild' : 'tank';
+};
+G.dirName = { contend: 'All in', push: 'Playoff push', middle: 'Undecided', rebuild: 'Rebuilding', tank: 'Selling everything' };
+if (typeof module !== 'undefined') module.exports = {};

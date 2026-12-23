@@ -1,0 +1,254 @@
+// Play-by-play game engine. game.next() returns one thing at a time so the drive tracker can show it.
+const OPLAN = {
+  balanced: { n: 'Balanced', d: 'No tendency to attack. Small steady edge.', pass: 0, deep: 0, short: 0, sack: 1, run: .1, int: 1 },
+  ground: { n: 'Ground and clock', d: 'Lean on the run, shorten the game.', pass: -.13, deep: -.02, short: .04, sack: .95, run: .15, int: .92, slow: 1 },
+  quick: { n: 'Quick game', d: 'Ball out fast. Beats pressure, limits big plays.', pass: .05, deep: -.08, short: .15, sack: .66, run: 0, int: .84, comp: .018 },
+  vertical: { n: 'Take the top off', d: 'Deep shots. Needs time, an arm and speed.', pass: .06, deep: .13, short: -.16, sack: 1.25, run: 0, int: 1.2 },
+  action: { n: 'Play action', d: 'Punishes a loaded box. Needs a run threat.', pass: -.02, deep: .05, short: -.06, sack: 1.06, run: .05, int: .97 },
+  tempo: { n: 'Up-tempo', d: 'More plays, tired defenses, tired you.', pass: .05, deep: 0, short: .08, sack: .9, run: .05, int: 1, fast: 1, comp: .012 }
+};
+const DPLAN = {
+  base: { n: 'Base looks', d: 'Sound and simple. Nothing given away.', sack: 1, comp: 0, deep: 0, run: -.05, int: 1 },
+  blitz: { n: 'Bring pressure', d: 'Sacks and mistakes, with open grass behind.', sack: 1.4, comp: -.012, deep: .05, run: .05, int: 1.12, big: 1.14 },
+  shell: { n: 'Two-high shell', d: 'Take away deep shots, give up the run.', sack: .96, comp: .004, deep: -.09, run: .22, int: 1.08, big: .8 },
+  box: { n: 'Load the box', d: 'Stop the run, dare them to throw.', sack: .98, comp: .015, deep: .04, run: -.62, int: .95, big: 1.08 },
+  contain: { n: 'Mush rush and spy', d: 'Cage a running quarterback.', sack: .93, comp: .004, deep: -.02, run: -.05, int: 1, spy: 1 },
+  bracket: { n: 'Bracket their top target', d: 'Double the best receiver, others get single coverage.', sack: .98, comp: -.004, deep: -.03, run: .06, int: 1.04, br: 1 }
+};
+// how much an offensive plan gains (yards-ish edge) against a defensive one
+const EDGE_M = { ground: { shell: .45, box: -.45, blitz: .1, bracket: .2 }, quick: { blitz: .5, shell: -.12, box: .15, bracket: -.1 }, vertical: { box: .5, blitz: -.05, shell: -.55, bracket: -.25 }, action: { box: .55, base: .12, blitz: -.3, shell: -.1 }, tempo: { blitz: .15, bracket: .1, contain: .1 }, balanced: { base: .05 } };
+
+// How well a plan suits these two teams, in the same units as everything else (about 1.5 is a big edge).
+// The scouting report on the plan page describes exactly these signals.
+G.fit = {
+  balanced: () => .25, ground: (u, v) => clamp(((u.rb + u.rush) / 2 - v.rs) * .2, -1.3, 1.6), quick: (u, v) => clamp((v.pr - u.pb) * .24, -1, 1.7), vertical: (u, v) => clamp(((u.deep + u.qd) / 2 - v.dd) * .13 + (u.pb - v.pr) * .09, -1.7, 1.8), action: (u, v) => clamp((u.rush - 78) * .1 + (u.rb - v.rs) * .07, -1.1, 1.3), tempo: (u, v) => clamp((u.q - 82) * .11, -1.2, 1.3),
+  base: () => .25, blitz: (v, o) => clamp((77 - o.qi) * .13 + (v.cv - 79) * .1, -1.5, 1.7), shell: (v, o) => clamp(((o.deep + o.qd) / 2 - 79) * .15 - (o.rb + o.rush - 158) * .04, -1.4, 1.6), box: (v, o) => clamp((o.rb + o.rush - o.q - o.recv) * .13, -1.6, 1.7), contain: (v, o) => clamp((o.qm - 81) * .12, -1.4, 1.5), bracket: (v, o) => clamp((o.wrs[0].ovr - Math.max(o.wrs[1].ovr, o.tes[0].ovr) - 4) * .14, -1, 1.5)
+};
+G.filmAcc = () => clamp(.45 + (S.U.at.mgmt - 50) * .009, .4, .85);   // how often the tendency on film is what they run
+G.aiPlan = (t, u, o) => {                                       // AI picks plans from its strengths and yours
+  const off = G.wpick(Object.keys(OPLAN), k => ({ balanced: 2.2, ground: 1 + Math.max(0, (u.rb + u.rush) / 2 - (u.q + u.recv) / 2) * .5 + (o.rs < 75 ? .8 : 0), quick: 1 + Math.max(0, o.pr - u.pb) * .25, vertical: .5 + Math.max(0, u.deep - 77) * .16 + Math.max(0, u.qd - 78) * .1, action: 1 + Math.max(0, u.rush - 78) * .12, tempo: .5 })[k]);
+  const def = G.wpick(Object.keys(DPLAN), k => ({ base: 2.2, blitz: 1 + Math.max(0, u.cv - 77) * .12 + (o.qi < 74 ? .9 : 0), shell: .8 + Math.max(0, o.deep - 77) * .16, box: .7 + Math.max(0, o.rush + o.rb - o.q - o.recv) * .1 + (o.q < 74 ? .9 : 0), contain: o.qm > 84 ? 1.4 : .1, bracket: o.wrs[0].ovr > 88 ? 1.3 : .3 })[k]);
+  return { off, def };
+};
+const sa = (p, k, v = 1) => { if (!p || p.ghost) return; p.gs = p.gs || {}; p.gs[k] = (p.gs[k] || 0) + v; };
+
+G.newGame = (away, home, o = {}) => {
+  const g = { away, home, wk: S.week, pl: !!o.playoff, q: 1, clk: 900, sc: { [away]: 0, [home]: 0 }, to: { [away]: 3, [home]: 3 }, qs: { [away]: [0, 0, 0, 0, 0], [home]: [0, 0, 0, 0, 0] }, dn: 0, dist: 10, yl: 30, pos: null, log: [], n: 0, over: false, usr: o.user || null, watch: !!o.watch, ts: {}, drives: [], mom: 0, hurt: [], dec: 0, neutral: !!o.neutral };
+  const HU = S.U; g.S = {};
+  for (const t of [away, home]) {
+    const T = S.T[t], u = G.units(t), me = t === HU.team, st = S.C[T.hc], oc = S.C[T.oc], dc = S.C[T.dc]; const A = me ? HU.at : null, role = me ? HU.role : null;
+    const hO = me && role === 'hc' ? A.off : st ? st.off : 65, hD = me && role === 'hc' ? A.def : st ? st.def : 65, ocv = me && role === 'oc' ? A.off : oc ? oc.off : 62, dcv = me && role === 'dc' ? A.def : dc ? dc.def : 62;
+    let bo = (ocv - 65) * .075 + (hO - 68) * .055, bd = (dcv - 65) * .075 + (hD - 68) * .055;
+    if (me) { const m = HU.m; bo += HU.prepO * .32; bd += HU.prepD * .32; const all = (m.morale - 55) * .034 + (m.culture - 55) * .028 - Math.max(0, m.fatigue - 40) * .035 + (A.mot - 65) * .03; bo += all; bd += all; const dd = -G.diff() * 1.9; bo += dd; bd += dd; if (HU.role !== 'hc') { bo += 0; } }
+    else { const m = (T.mo || 55) - 55; bo += m * .02; bd += m * .02; }
+    if (t === home && !g.neutral) { bo += .75; bd += .75; }
+    g.S[t] = { t, u, bo, bd, me };
+    g.ts[t] = { ply: 0, yds: 0, py: 0, ry: 0, ra: 0, pa: 0, pc: 0, fd: 0, td3: 0, at3: 0, to: 0, sk: 0, pen: 0, peny: 0, top: 0 };
+    for (const p of G.ros(t)) p.gs = null; for (const p of G.pss(t)) p.gs = null;
+  }
+  const h = S.T[home]; g.cold = !g.neutral && h.roof === 'open' && (S.week >= 12 || g.pl) && G.r() < (h.cold || 0) * .27 ? (G.r() < .45 ? 'snow' : 'cold and windy') : ''; if (!g.cold && h.roof === 'open' && G.r() < .09) g.cold = 'rain';
+  for (const t of [away, home]) { const op = t === away ? home : away; const us = t === HU.team, sp = S.seenPlan; const pl = op === HU.team && sp && sp.o === t && sp.w === S.week && sp.y === S.year && G.r() < G.filmAcc() ? sp : G.aiPlan(t, g.S[t].u, g.S[op].u); g.S[t].off = us && HU.role !== 'dc' && HU.plan ? HU.plan.off : pl.off; g.S[t].def = us && HU.role !== 'oc' && HU.plan ? HU.plan.def : pl.def; }
+  for (const t of [away, home]) { const a = g.S[t], b = g.S[t === away ? home : away]; a.bo += 1.7 + G.fit[a.off](a.u, b.u); a.bd += G.fit[a.def](a.u, b.u); }
+  g.rec = G.r() < .5 ? away : home; g.open = g.rec; g.pend = 'kick';
+  g.next = () => step(g); g.decide = (k, a) => decide(g, k, a); g.fin = () => { let x = 0; while (!g.over && x++ < 600) { const e = step(g); if (e.type === 'decision') decide(g, e.def, 1); } return g; };
+  return g;
+};
+const opp = (g, t) => t === g.away ? g.home : g.away;
+const mmss = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.max(0, Math.round(s)) % 60).padStart(2, '0');
+const spot = (g, yl = g.yl, t = g.pos) => yl === 50 ? 'midfield' : yl > 50 ? `${opp(g, t)} ${100 - yl}` : `${t} ${yl}`;
+const score = (g, t, n) => { g.sc[t] += n; g.qs[t][Math.min(g.q, 5) - 1] += n; g.mom = clamp(g.mom + (t === g.home ? 1 : -1) * n / 7, -2, 2); };
+const say = (g, txt, x = {}) => { const e = { type: 'play', q: g.q, clk: mmss(g.clk), t: g.pos, dn: g.dn, dist: g.dist, yl: g.yl, txt, sc: { ...g.sc }, ...x }; g.log.push(e); return e; };
+const last = p => G.last(p.n);
+
+function newDrive(g, t, yl, how) { if (g.dr) endDrive(g, g.dr.res || how || ''); g.pos = t; g.yl = clamp(Math.round(yl), 1, 99); g.dn = 1; g.dist = Math.min(10, 100 - g.yl); g.dr = { t, s: g.yl, e: g.yl, ply: 0, yds: 0, q: g.q, clk: g.clk, res: '' }; }
+function endDrive(g, res) { if (!g.dr) return; g.dr.res = res; g.dr.e = g.yl; g.drives.push(g.dr); g.dr = null; }
+function kickoff(g, from) {
+  const rt = opp(g, from), y = G.r() < .62 ? G.ri(26, 34) : G.r() < .5 ? 35 : G.ri(18, 26); g.pend = null;
+  if (G.r() < .006) { score(g, rt, 6); g.pos = rt; g.clk -= 12; const w = G.wpick([...g.S[rt].u.wrs, ...g.S[rt].u.rbs], p => p.sk[0]); sa(w, 'rtd'); g.pend = 'pat'; return say(g, `${last(w)} takes the kickoff all the way back for a touchdown!`, { big: 'td', t: rt }); }
+  newDrive(g, rt, y); g.clk -= 5; return say(g, `Kickoff. ${S.T[rt].nick} start at the ${spot(g)}.`, { kind: 'kick' });
+}
+function runoff(g, sec) { const T = g.ts[g.pos]; const s = Math.min(sec, g.clk); g.clk -= s; T.top += s; }
+const lead = (g, t) => g.sc[t] - g.sc[opp(g, t)];
+
+function step(g) {
+  if (g.over) return { type: 'end' };
+  if (g.wait) return g.wait;
+  if (g.clk <= 0 && g.pend !== 'pat') { const e = quarter(g); if (e) return e; }
+  if (g.pend === 'kick') return kickoff(g, opp(g, g.rec));
+  if (g.pend === 'pat') return pat(g);
+  if (g.pend && g.pend.fk) { const f = g.pend.fk; g.pend = null; newDrive(g, opp(g, f), 36); return say(g, `Free kick after the safety. ${S.T[g.pos].nick} ball.`, { kind: 'kick' }); }
+  if (g.q >= 5 && !g.pl && g.clk <= 0) return finish(g);
+  if (g.dn === 4) return fourth(g);
+  return play(g);
+}
+function quarter(g) {
+  if (g.q === 2) { endDrive(g, 'Half'); g.q = 3; g.clk = 900; g.to[g.away] = g.to[g.home] = 3; g.rec = opp(g, g.open); g.pend = 'kick'; return half(g); }
+  if (g.q === 4) {
+    if (g.sc[g.away] !== g.sc[g.home]) return finish(g);
+    endDrive(g, 'End of regulation'); g.q = 5; g.clk = g.pl ? 900 : 640; g.to[g.away] = g.to[g.home] = 2; g.rec = G.r() < .5 ? g.away : g.home; g.otf = g.rec; g.otp = 0; g.pend = 'kick'; return say(g, 'Tied after four quarters. Overtime.', { kind: 'q', big: 'note' });
+  }
+  if (g.q >= 5) { if (g.sc[g.away] !== g.sc[g.home] || !g.pl) return finish(g); g.q++; g.clk = 900; return null; }
+  g.q++; g.clk = 900; return say(g, g.q === 2 ? 'End of the first quarter.' : 'End of the third quarter.', { kind: 'q' });
+}
+function half(g) {
+  const u = g.usr; if (u && g.watch) {
+    const T = g.ts[u], O = g.ts[opp(g, u)], d = lead(g, u), role = S.U.role, op = []; g.dec++;
+    if (role !== 'dc') op.push({ k: 'o_run', l: 'Lean on the run', h: `${T.ra ? R1(T.ry / T.ra) : 0} yards a carry so far` }, { k: 'o_pass', l: 'Open it up', h: `${T.pa ? R1(T.py / T.pa) : 0} yards a throw so far` });
+    if (role !== 'oc') op.push({ k: 'd_press', l: 'Send more pressure', h: `${O.sk} sack${O.sk === 1 ? '' : 's'} so far` }, { k: 'd_safe', l: 'Keep everything in front', h: `They have ${O.yds} yards` });
+    op.push({ k: 'fire', l: d < 0 ? 'Challenge the room' : 'Demand sixty minutes', h: 'Motivation and trust decide how it lands' });
+    g.wait = { type: 'decision', kind: 'half', title: 'Halftime adjustments', text: `${S.T[g.away].nick} ${g.sc[g.away]}, ${S.T[g.home].nick} ${g.sc[g.home]}. You have twelve minutes and one point you can really get across.`, opts: op, def: op[0].k }; return g.wait;
+  }
+  return say(g, 'Halftime.', { kind: 'q', big: 'note' });
+}
+function finish(g) { endDrive(g, 'End of game'); g.over = true; const a = g.sc[g.away], h = g.sc[g.home]; const e = say(g, a === h ? `Final. A ${a}-${h} tie.` : `Final. ${G.full(a > h ? g.away : g.home)} win ${Math.max(a, h)}-${Math.min(a, h)}.`, { kind: 'final', big: 'final' }); e.type = 'final'; return e; }
+function otCheck(g) { // called after a possession ends in overtime
+  if (g.q < 5) return false; g.otp++; if (g.otp >= 2 && g.sc[g.away] !== g.sc[g.home]) return true; return false;
+}
+const isUser = (g, side) => g.usr && g.watch && g.pos && (side === 'o' ? g.pos === g.usr : g.pos !== g.usr);
+
+function pat(g) {
+  const t = g.pos, d = lead(g, t), late = g.q >= 4; if (g.q >= 5 && g.otp >= 1 && d > 0) { g.pend = null; return finish(g); }
+  let two = late && [-2, -5, -10, 1, 5, -13, -8].includes(d) || g.q === 4 && d === -8;
+  if (isUser(g, 'o') && S.U.role === 'hc' && g.q >= 3 && [-13, -10, -9, -8, -5, -2, -1, 1, 4, 5, 11].includes(d) && g.ask2 !== g.n) {
+    g.ask2 = g.n; g.dec++; g.wait = { type: 'decision', kind: 'two', title: 'Kick or go for two?', text: `Touchdown. You ${d === 0 ? 'are tied' : d > 0 ? `lead by ${d}` : `trail by ${-d}`} with ${mmss(g.clk)} left in the ${g.q >= 5 ? 'overtime' : g.q === 3 ? 'third' : 'fourth'}.`, opts: [{ k: 'xp', l: 'Kick it', h: 'About 95% good' }, { k: 'two', l: 'Go for two', h: 'Roughly 48%, better with your best people' }], def: two ? 'two' : 'xp' }; return g.wait;
+  }
+  return patDo(g, two);
+}
+function patDo(g, two) {
+  const t = g.pos, o = g.S[t], d = g.S[opp(g, t)]; let e;
+  if (two) { const ok = G.r() < clamp(.475 + (G.off(o.u) + o.bo - G.def(d.u) - d.bd) * .012, .3, .65); if (ok) score(g, t, 2); e = say(g, ok ? 'The two-point try is good.' : 'The two-point try fails.', { kind: 'pat', big: ok ? 'good' : '' }); }
+  else { const ok = G.r() < clamp(.945 + (o.u.kr - 76) * .003 - (g.cold ? .03 : 0), .85, .995); if (ok) score(g, t, 1); sa(o.u.k, 'xa'); if (ok) sa(o.u.k, 'xm'); e = say(g, ok ? 'Extra point is good.' : `${last(o.u.k)} misses the extra point.`, { kind: 'pat' }); }
+  endDrive(g, 'Touchdown'); if (otCheck(g)) { g.pend = null; g.clk = 0; g.force = 1; if (g.sc[g.away] !== g.sc[g.home]) { const f = finish(g); f.txt = e.txt + ' ' + f.txt; return f; } }
+  g.rec = opp(g, t); g.pend = 'kick'; return e;
+}
+const fgP = (o, dist, w) => clamp(1 / (1 + Math.exp(-(5.35 - .083 * dist + (o.u.kr - 76) * .055 - (w ? .5 : 0)))) + .015, .03, .995);
+function fourth(g) {
+  const t = g.pos, d = lead(g, t), o = g.S[t], f = 117 - g.yl, pg = fgP(o, f, g.cold), late = g.q === 4 && g.clk < 420; const conv = clamp(.66 - .052 * g.dist + (G.off(o.u) + o.bo - G.def(g.S[opp(g, t)].u) - g.S[opp(g, t)].bd) * .014, .08, .8);
+  let call = f <= 58 && pg > .42 ? 'fg' : 'punt'; const st = S.C[S.T[t].hc], ag = t === S.U.team ? 0 : ((st ? st.mgmt : 60) - 65) * .004;
+  if (g.dist <= 2 && g.yl >= 45 && G.r() < .42 + ag) call = 'go'; if (g.dist <= 1 && g.yl >= 38 && G.r() < .6 + ag) call = 'go'; if (g.yl > 60 && g.dist <= 4 && f > 53 && G.r() < .5) call = 'go'; if (g.yl >= 95 && g.dist <= 2 && G.r() < .5) call = 'go';
+  if (late) { if (d < -8 || (d < -3 && g.clk < 240)) call = 'go'; else if (d < 0 && d >= -3) call = f <= 60 ? 'fg' : g.clk < 200 || g.dist < 3 ? 'go' : call; else if (d > 0 && call === 'go' && d < 9 && g.yl < 60) call = 'punt'; if (d < 0 && g.clk < 130 && !(d >= -3 && f <= 62)) call = 'go'; }
+  if (g.q === 2 && g.clk < 12 && f <= 63) call = 'fg'; if (g.q >= 5 && d < 0) call = d >= -3 && f <= 56 ? 'fg' : 'go'; if (g.q >= 5 && d === 0) call = f <= 57 ? 'fg' : g.clk < 100 && g.yl > 35 ? 'go' : call === 'go' && g.yl < 50 ? 'punt' : call;
+  const close = Math.abs(d) <= 17, real = (g.dist <= 6 && g.yl >= 35) || (late && d < 0) || (f <= 60 && f >= 48);
+  if (isUser(g, 'o') && S.U.role === 'hc' && real && close && g.dec < 9 && !(late && d < 0 && call === 'go' && g.clk < 60)) {
+    g.dec++; const op = [{ k: 'go', l: 'Go for it', h: `Staff says ${Math.round(conv * 100)}% to convert` }]; if (f <= 65) op.push({ k: 'fg', l: `Kick from ${f}`, h: `${last(o.u.k)} is about ${Math.round(pg * 100)}%` }); if (g.yl < 68) op.push({ k: 'punt', l: 'Punt', h: 'Make them drive the field' });
+    g.wait = { type: 'decision', kind: 'fourth', title: `Fourth and ${g.yl + g.dist >= 100 ? 'goal' : g.dist} at the ${spot(g)}`, text: `${d === 0 ? 'Tied' : d > 0 ? `Up ${d}` : `Down ${-d}`}, ${mmss(g.clk)} left in the ${['', 'first', 'second', 'third', 'fourth', 'overtime'][Math.min(g.q, 5)]}.`, opts: op, def: call, conv }; return g.wait;
+  }
+  return fourthDo(g, call);
+}
+function fourthDo(g, call) {
+  const t = g.pos, o = g.S[t], op = opp(g, t); if (call === 'go') return play(g, true);
+  if (call === 'fg') {
+    const f = 117 - g.yl, ok = G.r() < fgP(o, f, g.cold); sa(o.u.k, 'fga'); runoff(g, 6); if (ok) { sa(o.u.k, 'fgm'); score(g, t, 3); if (f > (o.u.k.gs?.lg || 0)) sa(o.u.k, 'lg', f - (o.u.k.gs?.lg || 0)); }
+    const e = say(g, ok ? `${last(o.u.k)} drills the ${f}-yard field goal.` : `${last(o.u.k)} misses from ${f}.`, { kind: 'fg', big: ok ? 'fg' : 'miss' });
+    endDrive(g, ok ? 'Field goal' : 'Missed FG'); if (otCheck(g)) { const z = finish(g); z.txt = e.txt + ' ' + z.txt; return z; }
+    if (ok) { g.rec = op; g.pend = 'kick'; } else newDrive(g, op, Math.max(20, 100 - g.yl + 7)); return e;
+  }
+  const y = clamp(Math.round(G.nrm(46.5 + (o.u.pn - 76) * .16, 7)), 22, 70), ret = Math.max(0, Math.round(G.nrm(4, 5))); let land = g.yl + y; const from = spot(g); runoff(g, 12); sa(o.u.pu, 'pn'); sa(o.u.pu, 'pyd', Math.min(y, 100 - g.yl));
+  endDrive(g, 'Punt'); if (otCheck(g)) return finish(g);
+  if (G.r() < .005) { score(g, op, 6); g.pos = op; g.pend = 'pat'; const w = G.pick(g.S[op].u.wrs); sa(w, 'rtd'); return say(g, `${last(w)} fields the punt, finds the edge and is gone. Touchdown!`, { big: 'td', t: op }); }
+  const nl = land >= 100 ? 20 : clamp(100 - land + ret, 1, 60); newDrive(g, op, land >= 93 && land < 100 && G.r() < .5 ? G.ri(3, 10) : nl); return say(g, `Punt from the ${from}. ${S.T[op].nick} take over at the ${spot(g)}.`, { kind: 'punt' });
+}
+function decide(g, k, auto) {
+  const w = g.wait; if (!w) return null; g.wait = null; const u = g.usr, s = g.S[u];
+  if (w.kind === 'two') return patDo(g, k === 'two');
+  if (w.kind === 'fourth') { const go = k === 'go'; if (!auto) { S.U.gd.n++; if (k === w.def || (go && w.conv > .5)) S.U.gd.ok++; } return fourthDo(g, k); }
+  if (w.kind === 'late') { if (k === 'to') { g.to[u]--; g.noburn = 3; return say(g, `${S.T[u].nick} use a timeout.`, { kind: 'q' }); } g.noburn = 0; g.let = 1; return play(g); }
+  const at = S.U.at; let txt = '';
+  if (k === 'o_run') { const fit = s.u.rb + s.u.rush - g.S[opp(g, u)].u.rs * 2; s.bo += fit > 0 ? 1.1 : -.4; s.adjP = -.12; txt = fit > 0 ? 'The line takes over the plan. They look ready for it.' : 'The staff leans on the run. The front is still winning up there.'; }
+  if (k === 'o_pass') { const fit = s.u.q + s.u.recv - g.S[opp(g, u)].u.cv * 2; s.bo += fit > 0 ? 1.1 : -.4; s.adjP = .1; txt = fit > 0 ? 'You hand your quarterback the keys for the second half.' : 'You open it up, and hope the coverage tires first.'; }
+  if (k === 'd_press') { s.def = 'blitz'; s.bd += G.r() < .5 + (at.def - 65) * .01 ? 1.2 : -.5; txt = 'New pressure package going in.'; }
+  if (k === 'd_safe') { s.def = 'shell'; s.bd += .7; txt = 'Two safeties deep. Tackle and make them earn it.'; }
+  if (k === 'fire') { const ok = G.r() < .42 + (at.mot - 60) * .012 + (S.U.m.morale - 55) * .006; s.bo += ok ? 1.3 : -.6; s.bd += ok ? 1.3 : -.6; txt = ok ? 'The room gets loud on the way out. They heard you.' : 'You get nods. The tunnel is quiet.'; if (ok) S.U.xp.mot = (S.U.xp.mot || 0) + 1; }
+  return say(g, 'Halftime. ' + txt, { kind: 'q', big: 'note' });
+}
+
+function play(g, go4) {
+  const t = g.pos, op = opp(g, t), o = g.S[t], d = g.S[op], O = OPLAN[o.off], D = DPLAN[d.def], u = o.u, v = d.u, T = g.ts[t], diff = lead(g, t), late = g.q === 4 || g.q >= 5; g.n++;
+  // user timeouts / clock when defending late
+  if (g.usr && g.watch && S.U.role === 'hc' && g.pos !== g.usr && g.q === 4 && g.clk < 150 && g.clk > 20 && lead(g, g.usr) < 0 && lead(g, g.usr) >= -8 && g.to[g.usr] > 0 && !g.noburn && !g.let && g.dec < 11) {
+    g.dec++; g.wait = { type: 'decision', kind: 'late', title: 'Stop the clock?', text: `They have the ball with ${mmss(g.clk)} left and you trail by ${-lead(g, g.usr)}. You have ${g.to[g.usr]} timeout${g.to[g.usr] > 1 ? 's' : ''}.`, opts: [{ k: 'to', l: 'Use a timeout', h: 'Save about 40 seconds' }, { k: 'no', l: 'Hold it', h: 'Keep it for your own drive' }], def: 'to' }; return g.wait;
+  }
+  const ex = ((EDGE_M[o.off] || {})[d.def] || 0), A = o.bo - d.bd + ex * 1.6 + (g.mom * (t === g.home ? 1 : -1)) * .25; T.ply++; if (g.dr) g.dr.ply++;
+  if (g.dn === 3) T.at3++;
+  // penalties
+  if (G.r() < .043) {
+    const offp = G.r() < .52, pw = offp ? t : op, y = offp ? (G.r() < .6 ? 10 : 5) : (G.r() < .35 ? 5 : G.ri(8, 22)); let yy = offp ? -Math.min(y, Math.floor(g.yl / 2)) : Math.min(y, Math.max(1, Math.floor((100 - g.yl) / 2) + (100 - g.yl < 12 ? 0 : 8), 1)); if (g.yl + yy >= 100) yy = 99 - g.yl; if (!yy) return play(g, go4); g.ts[pw].pen++; g.ts[pw].peny += Math.abs(yy);
+    g.yl += yy; if (!offp && (yy >= g.dist || yy > 7)) { g.dn = 1; g.dist = Math.min(10, 100 - g.yl); T.fd++; } else g.dist = Math.max(1, g.dist - yy); g.clk -= 6; const nm = offp ? G.pick(['Holding', 'False start', 'Illegal formation', 'Holding']) : yy > 7 ? G.pick(['Pass interference', 'Defensive holding', 'Roughing the passer']) : G.pick(['Offside', 'Encroachment']); return say(g, `Flag. ${nm} on ${S.T[pw].nick}, ${Math.abs(yy)} yards.`, { kind: 'pen' });
+  }
+  const hurry = (g.q >= 5 && !g.pl && diff <= 0 && g.clk < 330) || (late && diff < 0 && g.clk < 240) || (g.q === 2 && g.clk < 110) || (late && diff <= -9 && g.clk < 480), bleed = late && diff > 0 && g.clk < 300;
+  if (bleed && g.clk <= (g.dn <= 1 ? 118 : g.dn === 2 ? 78 : 40) && g.dn < 4 && g.to[op] === 0) { g.clk = 0; T.ply--; return say(g, `${S.T[t].nick} take a knee. That will do it.`, { kind: 'q' }); }
+  let pp = g.dn === 1 ? .5 : g.dn === 2 ? (g.dist >= 7 ? .63 : g.dist <= 3 ? .4 : .55) : g.dn === 3 ? (g.dist >= 5 ? .92 : g.dist >= 3 ? .8 : .45) : g.dist > 2 ? .88 : .45;
+  pp += O.pass + (o.adjP || 0) + (u.q + u.recv - u.rb - u.rush) * .003 + (g.cold ? -.05 : 0); if (hurry) pp = .9; if (bleed) pp = Math.min(pp, g.dn === 3 && g.dist > 5 ? .55 : .2); else if (g.q === 4 && diff > 10) pp -= .2; if (g.yl > 96 && g.dist <= 2) pp -= .15;
+  let txt = '', y = 0, big = '', kind = 'run', stop = false, tov = false, scp = null;
+  const tackler = () => G.wpick([...v.lbs, ...v.ss, ...v.dts.slice(0, 2), ...v.eds.slice(0, 2), ...v.cbs], p => ({ LB: 3.1, S: 2.3, CB: 1.3, DT: 1.1, EDGE: 1.2 })[p.pos] * (p.ovr / 75) || 1);
+  if (G.r() < pp) {                                             // ---- pass
+    kind = 'pass'; const prs = v.pr + d.bd - u.pb - o.bo * .5; const fast = u.qm > 82 ? .9 : 1;
+    const psk = clamp(.068 * Math.exp(prs * .03) * Math.exp((76 - u.qp) * .014) * O.sack * D.sack * fast * (g.dn === 3 ? 1.25 : .92), .012, .19);
+    const pscr = clamp((u.qm - 58) * .0021, 0, .085) * (D.spy ? .4 : 1);
+    const x = G.r();
+    if (x < psk) { y = -G.ri(4, 10); const sk = G.wpick([...v.eds, ...v.dts, ...v.lbs, v.ss[0]], p => ({ EDGE: 3.3, DT: 2, LB: d.def === 'blitz' ? 2 : 1, S: d.def === 'blitz' ? .5 : .12 })[p.pos] * Math.pow(Math.max(40, p.pos === 'LB' ? p.sk[3] : p.pos === 'S' ? 60 : p.sk[0]) / 76, 1.7) || .1); sa(sk, 'sk'); sa(sk, 'tk'); sa(u.qb, 'sa'); g.ts[op].sk++; txt = G.pick([`${last(sk)} gets home and drops ${last(u.qb)}`, `Sacked. ${last(sk)} beats his man`, `${last(u.qb)} holds it too long and ${last(sk)} is there`]) + ` for a loss of ${-y}.`; big = 'sack'; if (G.r() < .11) { tov = G.r() < .5; if (tov) { txt += ' The ball is out, and the defense has it!'; sa(sk, 'ff'); sa(u.qb, 'fl'); } } kind = 'sack'; }
+    else if (x < psk + pscr) { kind = 'run'; y = Math.max(-1, Math.round(4 + Math.abs(G.nrm(0, 6)) * (u.qm / 85))); sa(u.qb, 'ra'); sa(u.qb, 'ry', Math.min(y, 100 - g.yl)); T.ra++; scp = u.qb; txt = `${last(u.qb)} pulls it down and runs for ${y}.`; }
+    else {
+      const wd = clamp(.15 + O.deep + D.deep * .55 + (u.qd - 77) * .003 + (g.yl > 80 ? -.13 : 0), .015, .4), ws = clamp(.57 + O.short + (g.dist > 9 && g.dn >= 3 ? -.18 : 0), .2, .85), z = G.r(), k = z < wd ? 'd' : z < wd + (1 - wd) * ws ? 's' : 'm';
+      const br = D.br ? .5 : 1; const tg = G.wpick([...u.wrs.slice(0, 3).map((p, i) => [p, [1.2, 1, .76][i] * (i ? 1 : br)]), [u.tes[0], k === 'd' ? .35 : .95], [u.rbs[0], k === 's' ? 1.05 : .06], [u.tes[1], .14], [u.rbs[1], k === 's' ? .35 : .02], [u.wrs[3], .22]], a => a[1] * Math.pow(Math.max(45, G.eff(a[0])) / 77, 1.2))[0];
+      const cov = D.br && tg === u.wrs[0] ? 5 : 0, rv = (G.eff(tg) + (tg.sk[2] || 70)) / 2, q = k === 'd' ? u.qd : u.qa; const m = (q - 80) * .0022 + (rv - 80) * .0018 + (u.recv - 79) * .0016 - (v.cv + cov - 78) * .0036 + A * .0034 - Math.max(0, prs) * .002;
+      const pc = clamp({ s: .75, m: .61, d: .385 }[k] + m + D.comp + (O.comp || 0) - (g.cold ? .025 : 0) + (g.yl > 90 ? -.08 : 0), .12, .93), pi = clamp({ s: .011, m: .026, d: .05 }[k] * Math.exp((v.cv - 78) * .022 - (u.qi - 79) * .028 + Math.max(0, prs) * .012 - A * .02) * O.int * D.int * (hurry && diff < 0 ? 1.35 : 1), .003, .12), z2 = G.r();
+      sa(u.qb, 'pa'); T.pa++; sa(tg, 'tg'); scp = tg; const nm = last(tg);
+      if (z2 < pi) { const w = G.wpick([...v.cbs, ...v.ss, v.lbs[0]], p => ({ CB: 1.4, S: 1.2, LB: .55 })[p.pos] * Math.pow((p.sk[3] || 70) / 76, 3) || .1); sa(w, 'in'); sa(w, 'pd'); sa(u.qb, 'pi'); tov = true; big = 'int'; const air = k === 's' ? 6 : k === 'm' ? 14 : 32, rr = G.r() < .5 ? 0 : G.ri(3, 28); g.rety = clamp(100 - (g.yl + air) + rr, 1, 100); kind = 'int'; txt = `Intercepted! ${last(w)} ${G.pick(['jumps the route', 'reads it the whole way', 'comes down with the overthrow', 'undercuts ' + nm])}.`; if (g.rety >= 100 || G.r() < .05) { score(g, op, 6); sa(w, 'dtd'); endDrive(g, 'Interception TD'); T.to++; g.pos = op; g.pend = 'pat'; runoff(g, 10); return say(g, txt + ' He takes it all the way back. Touchdown!', { big: 'td', kind, t: op }); } }
+      else if (z2 < pi + pc) {
+        const ya = clamp(1 + ((tg.sk[5] || 70) - 78) * .009 + A * .008, .65, 1.4), bg = D.big || 1; y = k === 's' ? G.nrm(3.3, 2.2) + Math.max(0, -Math.log(1 - G.r()) * 2.55 * ya) : k === 'm' ? G.nrm(11.4, 2.8) + -Math.log(1 - G.r()) * 3.4 * ya * bg : G.nrm(25, 5) + -Math.log(1 - G.r()) * 8 * ya * bg; y = Math.round(y); if (g.yl + y >= 100) y = 100 - g.yl;
+        sa(u.qb, 'pc'); sa(u.qb, 'py', y); sa(tg, 'rc'); sa(tg, 'rey', y); T.pc++; T.py += y; const tk = tackler(); if (g.yl + y < 100) sa(tk, 'tk');
+        txt = k === 'd' ? G.pick([`${last(u.qb)} launches it, ${nm} runs under it for ${y}`, `Deep shot to ${nm}. He has it for ${y}`]) : k === 'm' ? G.pick([`${last(u.qb)} hits ${nm} over the middle for ${y}`, `${nm} finds the soft spot for ${y}`, `Out route to ${nm}, ${y} yards`]) : y <= 1 ? `Short to ${nm}, and ${last(tk)} is right there` : G.pick([`Quick throw to ${nm} for ${y}`, `${nm} on the slant for ${y}`, `Dump off to ${nm}, ${y} yards`]); txt += '.'; if (y >= 25) big = 'big';
+        if (G.r() < .0085) { tov = G.r() < .55; if (tov) { sa(tg, 'fl'); sa(tk, 'ff'); txt += ` ${last(tk)} punches it out. Turnover!`; big = 'int'; } }
+      } else { stop = true; kind = 'inc'; const pd = G.r() < .3 ? G.wpick([...v.cbs, ...v.ss, v.lbs[0]], p => p.sk[3]) : null; if (pd) sa(pd, 'pd'); txt = pd ? `${last(pd)} breaks up the throw to ${nm}.` : G.pick([`Incomplete, looking for ${nm}.`, `Thrown away under pressure.`, `Off the hands of ${nm}.`, `Overthrown for ${nm}.`]); }
+    }
+  } else {                                                      // ---- run
+    const qr = u.qm > 80 && G.r() < (u.qm - 74) * .011, c = qr ? u.qb : G.r() < .7 ? u.rbs[0] : u.rbs[1], cr = qr ? u.qm : G.eff(c); scp = c; const e = (u.rb - v.rs) * .036 + (cr - 79) * .024 + A * .035 + O.run + D.run + (O.slow && D.run > .2 ? .2 : 0);
+    y = G.nrm(3.32 + e, 2.6); if (G.r() < clamp(.115 + e * .028 + ((c.sk[0] || 70) - 78) * .002, .03, .26)) y += -Math.log(1 - G.r()) * 9.5; y = Math.max(-5, Math.round(y)); if (g.dist <= 1 && y < 1 && G.r() < .5) y = 1; if (g.yl + y >= 100) y = 100 - g.yl; if (g.yl + y <= 0) y = -g.yl;
+    sa(c, 'ra'); sa(c, 'ry', y); T.ra++; T.ry += y; const tk = tackler(); if (g.yl + y < 100) sa(tk, 'tk'); const nm = last(c);
+    txt = y < 0 ? `${last(tk)} meets ${nm} in the backfield, loss of ${-y}` : y === 0 ? `${nm} is stuffed by ${last(tk)}` : y >= 15 ? G.pick([`${nm} breaks through the second level for ${y}`, `${nm} bounces it outside and picks up ${y}`]) : G.pick([`${nm} for ${y}`, `${nm} up the gut for ${y}`, `${nm} off tackle for ${y}`, `${nm} follows his blocks for ${y}`]); txt += '.'; if (y >= 18) big = 'big';
+    if (G.r() < .0095) { tov = G.r() < .55; if (tov) { sa(c, 'fl'); sa(tk, 'ff'); txt += ` ${last(tk)} strips it. Defense recovers!`; big = 'int'; } }
+  }
+  if (kind === 'run' && !txt.includes('pulls')) { } else if (kind === 'run') T.ry += Math.min(y, 100 - g.yl);
+  if (g.yl + y > 100) y = 100 - g.yl;
+  const e0 = { from: g.yl, y, kind, big, dn: g.dn, dist: g.dist };
+  let tm = stop ? G.ri(5, 8) : hurry ? G.ri(12, 20) : bleed ? G.ri(41, 45) : O.fast ? G.ri(28, 37) : O.slow ? G.ri(39, 46) : G.ri(36, 45);
+  if (bleed && g.to[op] > 0 && g.clk < 150) { if (g.usr === op && g.watch) { if (g.noburn) { g.noburn = 0; tm = 7; } } else { g.to[op]--; tm = 7; } } g.let = 0; if (g.noburn) g.noburn = 0;
+  if (hurry && g.to[t] > 0 && g.clk < 60 && !stop) { g.to[t]--; tm = 7; }
+  if (kind !== 'int') { T.yds += y; if (g.dr) g.dr.yds += y; }
+  injure(g, u, v);
+  if (tov) {
+    const at = kind === 'int' ? g.rety : clamp(100 - (g.yl + y), 1, 99); runoff(g, Math.min(tm, 9)); T.to++; const ev = say(g, txt, { ...e0 }); g.yl = clamp(g.yl + y, 1, 99); endDrive(g, kind === 'int' ? 'Interception' : 'Fumble'); g.mom = clamp(g.mom + (op === g.home ? 1 : -1) * .6, -2, 2); if (otCheck(g)) return finish(g); newDrive(g, op, at); return ev;
+  }
+  if (g.yl + y >= 100) {
+    if (kind === 'pass') { sa(u.qb, 'pt'); } score(g, t, 6); runoff(g, 7); if (scp) sa(scp, kind === 'pass' ? 'ret' : 'rt'); T.fd++; g.yl = 100; g.pend = 'pat'; const ev = say(g, txt.replace(/\.$/, '') + '. Touchdown!', { ...e0, big: 'td' }); return ev;
+  }
+  if (g.yl + y <= 0) { score(g, op, 2); endDrive(g, 'Safety'); g.pend = { fk: t }; runoff(g, 8); return say(g, txt + ' Safety!', { ...e0, big: 'int' }); }
+  g.yl += y; runoff(g, tm);
+  if (y >= g.dist) { if (g.dn === 3) T.td3++; g.dn = 1; g.dist = Math.min(10, 100 - g.yl); T.fd++; txt += e0.dn >= 3 ? ' First down.' : ''; }
+  else { g.dist -= y; g.dn++; if (g.dn > 4) { const ev = say(g, txt + ' Turnover on downs.', { ...e0, big: 'miss' }); endDrive(g, 'Downs'); if (otCheck(g)) return finish(g); newDrive(g, op, 100 - g.yl); return ev; } }
+  return say(g, txt, e0);
+}
+function injure(g, u, v) {
+  if (G.r() > .0155) return; const t = G.r() < .5 ? g.pos : opp(g, g.pos), w = t === g.pos ? u : v, me = t === S.U.team, pool = t === g.pos ? [u.qb, ...u.rbs, ...u.wrs.slice(0, 3), ...u.tes.slice(0, 1), ...u.ol] : [...v.eds, ...v.dts, ...v.lbs, ...v.cbs, ...v.ss];
+  const p = G.wpick(pool, x => x.ghost || x.gi ? 0 : ({ QB: .45, RB: 1.5, WR: 1.1 }[x.pos] || 1) * (G.age(x) > 30 ? 1.25 : 1) * (x.tr && x.tr.includes('Ironman') ? .45 : 1)); if (!p || p.ghost) return; if (me && G.r() > .8 + S.U.injRisk + (S.U.m.fatigue - 40) * .006) return;
+  const z = G.r(), wk = z < .5 ? G.ri(1, 2) : z < .8 ? G.ri(3, 5) : z < .94 ? G.ri(6, 12) : G.ri(18, 34); p.gi = wk; g.hurt.push({ i: p.i, n: p.n, pos: p.pos, t, wk });
+  p.inj = wk; const nu = G.units(t); g.S[t].u = nu; g.log.push({ type: 'play', kind: 'inj', q: g.q, clk: mmss(g.clk), t, txt: `${p.n} (${p.pos}, ${S.T[t].nick}) goes down and heads inside.`, sc: { ...g.sc }, big: 'inj' });
+}
+// Post-game: move game stats into season stats, apply injuries, results
+G.settle = g => {
+  const a = g.away, h = g.home, A = S.T[a], H = S.T[h], sa_ = g.sc[a], sh = g.sc[h];
+  if (!g.pl) { const w = sa_ > sh ? 1 : sa_ < sh ? -1 : 0; const f = (T, O, s, x) => { if (s > 0) T.w++; else if (s < 0) T.l++; else T.t2++; if (T.div === O.div && T.conf === O.conf) { if (s > 0) T.dw++; else if (s < 0) T.dl++; } if (T.conf === O.conf) { if (s > 0) T.cw++; else if (s < 0) T.cl++; } T.stk = s === 0 ? 0 : Math.sign(T.stk) === s ? T.stk + s : s; }; f(A, H, w); f(H, A, -w); A.pf += sa_; A.pa += sh; H.pf += sh; H.pa += sa_; }
+  for (const [t, T] of [[a, A], [h, H]]) {
+    const s = g.ts[t], q = T.ss; const o = g.ts[t === a ? h : a]; if (!g.pl) { q.g++; q.o += s.yds; q.d += o.yds; q.to += o.to - s.to; q.sk += s.sk; }
+    const u = g.S[t].u, st = new Set([u.qb, u.rbs[0], ...u.wrs.slice(0, 3), u.tes[0], ...u.ol, ...u.eds.slice(0, 2), ...u.dts.slice(0, 2), ...u.lbs.slice(0, 2), ...u.cbs.slice(0, 3), ...u.ss, u.k, u.pu]);
+    for (const p of G.ros(t).concat(G.pss(t))) { const on = st.has(p); if (p.gs || on) { const z = g.pl ? (p.pst = p.pst || {}) : (p.st = p.st || {}); z.g = (z.g || 0) + 1; if (on) z.gs = (z.gs || 0) + 1; for (const k in p.gs || {}) z[k] = k === 'lg' ? Math.max(z[k] || 0, p.gs[k]) : (z[k] || 0) + p.gs[k]; } delete p.gi; }
+  }
+};
+G.top = (g, t) => { // box-score leaders
+  const r = G.ros(t).concat(G.pss(t)).filter(p => p.gs), b = k => r.filter(p => p.gs[k]).sort((x, y) => y.gs[k] - x.gs[k]); return { pass: b('pa').slice(0, 1), rush: b('ry').slice(0, 2), rec: b('rey').slice(0, 3), def: r.filter(p => DEFP.includes(p.pos)).sort((x, y) => ((y.gs.sk || 0) * 3 + (y.gs.in || 0) * 4 + (y.gs.tk || 0) * .6 + (y.gs.ff || 0) * 2) - ((x.gs.sk || 0) * 3 + (x.gs.in || 0) * 4 + (x.gs.tk || 0) * .6 + (x.gs.ff || 0) * 2)).slice(0, 3) };
+};
+G.statline = (s, pos) => {
+  const a = []; if (s.pa) a.push(`${s.pc || 0}/${s.pa}, ${s.py || 0} yds, ${s.pt || 0} TD, ${s.pi || 0} INT`); if (s.ra && (pos !== 'QB' || (s.ry || 0) > 15)) a.push(`${s.ra} car, ${s.ry || 0} yds${s.rt ? ', ' + s.rt + ' TD' : ''}`); if (s.rc) a.push(`${s.rc} rec, ${s.rey || 0} yds${s.ret ? ', ' + s.ret + ' TD' : ''}`);
+  if (s.tk || s.sk || s.in) { const d = []; if (s.tk) d.push(s.tk + ' tkl'); if (s.sk) d.push(s.sk + ' sack' + (s.sk > 1 ? 's' : '')); if (s.in) d.push(s.in + ' INT'); if (s.ff) d.push(s.ff + ' FF'); if (s.pd) d.push(s.pd + ' PD'); a.push(d.join(', ')); } if (s.fga) a.push(`${s.fgm || 0}/${s.fga} FG`); if (s.pn) a.push(`${s.pn} punts, ${R1(s.pyd / s.pn)} avg`); if (!a.length && s.gs) a.push(s.gs + ' starts'); return a.join('; ');
+};
