@@ -1,1 +1,94 @@
-{}
+{
+ "draft": {
+  "img": "img/draft.webp",
+  "pos": "50% 28%",
+  "mask": "img/draft_m.webp"
+ },
+ "film": {
+  "img": "img/film.webp",
+  "pos": "50% 55%"
+ },
+ "fired": {
+  "img": "img/fired.webp",
+  "pos": "50% 12%"
+ },
+ "gameday": {
+  "img": "img/gameday.webp",
+  "pos": "50% 30%",
+  "mask": "img/gameday_m.webp"
+ },
+ "hired": {
+  "img": "img/hired.webp",
+  "pos": "50% 10%",
+  "mask": "img/hired_m.webp"
+ },
+ "jobless": {
+  "img": "img/jobless.webp",
+  "pos": "50% 45%"
+ },
+ "legacy": {
+  "img": "img/legacy.webp",
+  "pos": "50% 45%"
+ },
+ "locker": {
+  "img": "img/locker.webp",
+  "pos": "50% 58%",
+  "mask": "img/locker_m.webp"
+ },
+ "medical": {
+  "img": "img/medical.webp",
+  "pos": "50% 60%"
+ },
+ "office": {
+  "img": "img/office.webp",
+  "pos": "50% 60%"
+ },
+ "owner": {
+  "img": "img/owner.webp",
+  "pos": "50% 45%",
+  "mask": "img/owner_m.webp"
+ },
+ "parade": {
+  "img": "img/parade.webp",
+  "pos": "50% 38%",
+  "mask": "img/parade_m.webp"
+ },
+ "phone": {
+  "img": "img/phone.webp",
+  "pos": "50% 45%"
+ },
+ "plane": {
+  "img": "img/plane.webp",
+  "pos": "50% 45%"
+ },
+ "practice": {
+  "img": "img/practice.webp",
+  "pos": "50% 45%",
+  "mask": "img/practice_m.webp"
+ },
+ "press": {
+  "img": "img/press.webp",
+  "pos": "50% 22%",
+  "mask": "img/press_m.webp"
+ },
+ "stadium": {
+  "img": "img/stadium.webp",
+  "pos": "50% 30%",
+  "mask": "img/stadium_m.webp"
+ },
+ "stadium_day": {
+  "img": "img/stadium_day.webp",
+  "pos": "50% 25%",
+  "mask": "img/stadium_day_m.webp"
+ },
+ "stadium_snow": {
+  "img": "img/stadium_snow.webp",
+  "pos": "50% 30%",
+  "mask": "img/stadium_snow_m.webp"
+ },
+ "warroom": {
+  "img": "img/warroom.webp",
+  "pos": "50% 45%",
+  "mask": "img/warroom_m.webp"
+ }
+}
