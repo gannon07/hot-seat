@@ -220,6 +220,11 @@ function decide(g, k, auto) {
   return say(g, 'Halftime. ' + txt, { kind: 'q', big: 'note' });
 }
 
+// The field shrinks near the goal line: less run room, tighter windows. By yards to go for the score, fitted to NFL play-by-play, 2023 to 2026.
+const TIGHT = [[2, 1.5, 0.12], [5, 1.6, 0.165], [10, 1.05, 0.155], [15, 0.65, 0.06], [20, 0.4, 0.02]];      // [inside this, run yards lost, completion lost]
+const tight = yl => TIGHT.find(z => 100 - yl <= z[0]) || [0, 0, 0];
+// Outside the red zone, a good gain sometimes turns into a long touchdown
+const gone = (g, y, pass) => { const left = 100 - g.yl; return y >= 12 && left > 20 && y < left && G.r() < (pass ? (left > 50 ? 0.02 : 0.038) : left > 50 ? 0.055 : 0.09) ? left : y; };
 function play(g, go4) {
   const t = g.pos, op = opp(g, t), o = g.S[t], d = g.S[op], O = OPLAN[o.off], D = DPLAN[d.def], u = o.u, v = d.u, T = g.ts[t], diff = lead(g, t), late = g.q === 4 || g.q >= 5; g.n++;
   // user timeouts / clock when defending late
@@ -250,11 +255,11 @@ function play(g, go4) {
       const wd = clamp(.15 + O.deep + D.deep * .55 + (u.qd - 77) * .003 + (g.yl > 80 ? -.13 : 0), .015, .4), ws = clamp(.57 + O.short + (g.dist > 9 && g.dn >= 3 ? -.18 : 0), .2, .85), z = G.r(), k = z < wd ? 'd' : z < wd + (1 - wd) * ws ? 's' : 'm';
       const br = D.br ? .5 : 1; const tg = G.wpick([...u.wrs.slice(0, 3).map((p, i) => [p, [1.2, 1, .76][i] * (i ? 1 : br)]), [u.tes[0], k === 'd' ? .35 : .95], [u.rbs[0], k === 's' ? 1.05 : .06], [u.tes[1], .14], [u.rbs[1], k === 's' ? .35 : .02], [u.wrs[3], .22]], a => a[1] * Math.pow(Math.max(45, G.eff(a[0])) / 77, 1.2))[0];
       const cov = D.br && tg === u.wrs[0] ? 5 : 0, rv = (G.eff(tg) + (tg.sk[2] || 70)) / 2, q = k === 'd' ? u.qd : u.qa; const m = (q - 80) * .0022 + (rv - 80) * .0018 + (u.recv - 79) * .0016 - (v.cv + cov - 78) * .0036 + A * .0034 - Math.max(0, prs) * .002;
-      const pc = clamp({ s: .75, m: .61, d: .385 }[k] + m + D.comp + (O.comp || 0) - (g.cold ? .025 : 0) + (g.yl > 90 ? -.08 : 0), .12, .93), pi = clamp({ s: .011, m: .026, d: .05 }[k] * Math.exp((v.cv - 78) * .022 - (u.qi - 79) * .028 + Math.max(0, prs) * .012 - A * .02) * O.int * D.int * (hurry && diff < 0 ? 1.35 : 1), .003, .12), z2 = G.r();
+      const pc = clamp({ s: .75, m: .61, d: .385 }[k] + m + D.comp + (O.comp || 0) - (g.cold ? .025 : 0) - tight(g.yl)[2], .12, .93), pi = clamp({ s: .011, m: .026, d: .05 }[k] * Math.exp((v.cv - 78) * .022 - (u.qi - 79) * .028 + Math.max(0, prs) * .012 - A * .02) * O.int * D.int * (hurry && diff < 0 ? 1.35 : 1), .003, .12), z2 = G.r();
       sa(u.qb, 'pa'); T.pa++; sa(tg, 'tg'); scp = tg; const nm = last(tg);
       if (z2 < pi) { const w = G.wpick([...v.cbs, ...v.ss, v.lbs[0]], p => ({ CB: 1.4, S: 1.2, LB: .55 })[p.pos] * Math.pow((p.sk[3] || 70) / 76, 3) || .1); sa(w, 'in'); sa(w, 'pd'); sa(u.qb, 'pi'); tov = true; big = 'int'; const air = k === 's' ? 6 : k === 'm' ? 14 : 32, rr = G.r() < .5 ? 0 : G.ri(3, 28); g.rety = clamp(100 - (g.yl + air) + rr, 1, 100); kind = 'int'; txt = `Intercepted! ${last(w)} ${G.pick(['jumps the route', 'reads it the whole way', 'comes down with the overthrow', 'undercuts ' + nm])}.`; if (g.rety >= 100 || G.r() < .05) { score(g, op, 6); sa(w, 'dtd'); endDrive(g, 'Interception TD'); T.to++; g.pos = op; g.pend = 'pat'; runoff(g, 10); return say(g, txt + ' He takes it all the way back. Touchdown!', { big: 'td', kind, t: op }); } }
       else if (z2 < pi + pc) {
-        const ya = clamp(1 + ((tg.sk[5] || 70) - 78) * .009 + A * .008, .65, 1.4), bg = D.big || 1; y = k === 's' ? G.nrm(3.3, 2.2) + Math.max(0, -Math.log(1 - G.r()) * 2.55 * ya) : k === 'm' ? G.nrm(11.4, 2.8) + -Math.log(1 - G.r()) * 3.4 * ya * bg : G.nrm(25, 5) + -Math.log(1 - G.r()) * 8 * ya * bg; y = Math.round(y); if (g.yl + y >= 100) y = 100 - g.yl;
+        const ya = clamp(1 + ((tg.sk[5] || 70) - 78) * .009 + A * .008, .65, 1.4), bg = D.big || 1; y = k === 's' ? G.nrm(3.3, 2.2) + Math.max(0, -Math.log(1 - G.r()) * 2.55 * ya) : k === 'm' ? G.nrm(11.4, 2.8) + -Math.log(1 - G.r()) * 3.4 * ya * bg : G.nrm(25, 5) + -Math.log(1 - G.r()) * 8 * ya * bg; y = gone(g, Math.round(y), 1); if (g.yl + y >= 100) y = 100 - g.yl;
         sa(u.qb, 'pc'); sa(u.qb, 'py', y); sa(tg, 'rc'); sa(tg, 'rey', y); T.pc++; T.py += y; const tk = tackler(); if (g.yl + y < 100) sa(tk, 'tk');
         txt = k === 'd' ? G.pick([`${last(u.qb)} launches it, ${nm} runs under it for ${y}`, `Deep shot to ${nm}. He has it for ${y}`]) : k === 'm' ? G.pick([`${last(u.qb)} hits ${nm} over the middle for ${y}`, `${nm} finds the soft spot for ${y}`, `Out route to ${nm}, ${y} yards`]) : y <= 1 ? `Short to ${nm}, and ${last(tk)} is right there` : G.pick([`Quick throw to ${nm} for ${y}`, `${nm} on the slant for ${y}`, `Dump off to ${nm}, ${y} yards`]); txt += '.'; if (y >= 25) big = 'big';
         if (G.r() < .0085) { tov = G.r() < .55; if (tov) { sa(tg, 'fl'); sa(tk, 'ff'); txt += ` ${last(tk)} punches it out. Turnover!`; big = 'int'; } }
@@ -262,7 +267,7 @@ function play(g, go4) {
     }
   } else {                                                      // ---- run
     const qr = u.qm > 80 && G.r() < (u.qm - 74) * .011, c = qr ? u.qb : G.r() < .7 ? u.rbs[0] : u.rbs[1], cr = qr ? u.qm : G.eff(c); scp = c; const e = (u.rb - v.rs) * .036 + (cr - 79) * .024 + A * .035 + O.run + D.run + (O.slow && D.run > .2 ? .2 : 0);
-    y = G.nrm(3.32 + e, 2.6); if (G.r() < clamp(.115 + e * .028 + ((c.sk[0] || 70) - 78) * .002, .03, .26)) y += -Math.log(1 - G.r()) * 9.5; y = Math.max(-5, Math.round(y)); if (g.dist <= 1 && y < 1 && G.r() < .5) y = 1; if (g.yl + y >= 100) y = 100 - g.yl; if (g.yl + y <= 0) y = -g.yl;
+    y = G.nrm(3.32 + e - tight(g.yl)[1], 2.6); if (G.r() < clamp(.115 + e * .028 + ((c.sk[0] || 70) - 78) * .002, .03, .26)) y += -Math.log(1 - G.r()) * 9.5; y = gone(g, Math.max(-5, Math.round(y))); if (g.dist <= 1 && y < 1 && G.r() < (g.yl >= 98 ? .25 : .5)) y = 1; if (g.yl + y >= 100) y = 100 - g.yl; if (g.yl + y <= 0) y = -g.yl;
     sa(c, 'ra'); sa(c, 'ry', y); T.ra++; T.ry += y; const tk = tackler(); if (g.yl + y < 100) sa(tk, 'tk'); const nm = last(c);
     txt = y < 0 ? `${last(tk)} meets ${nm} in the backfield, loss of ${-y}` : y === 0 ? `${nm} is stuffed by ${last(tk)}` : y >= 15 ? G.pick([`${nm} breaks through the second level for ${y}`, `${nm} bounces it outside and picks up ${y}`]) : G.pick([`${nm} for ${y}`, `${nm} up the gut for ${y}`, `${nm} off tackle for ${y}`, `${nm} follows his blocks for ${y}`]); txt += '.'; if (y >= 18) big = 'big';
     if (G.r() < .0095) { tov = G.r() < .55; if (tov) { sa(c, 'fl'); sa(tk, 'ff'); txt += ` ${last(tk)} strips it. Defense recovers!`; big = 'int'; } }
