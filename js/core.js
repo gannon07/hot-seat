@@ -102,10 +102,13 @@ G.els = t => {                                                   // who comes up
   while (el.length < EL_GAME) { let b = null, bs = 0; for (const pos of POS) { const n = G.healthy(t, pos, el); if (n >= DEPTH[pos]) continue; const c = G.pss(t).filter(p => p.pos === pos && G.elOk(p) && !el.includes(p.i)).sort((x, y) => y.ovr - x.ovr)[0], w = (n < STARTERS[pos] ? 10 : 1) + DEPTH[pos] - n; if (c && w > bs) { b = c; bs = w; } } if (!b) break; el.push(b.i); }
   return el;
 };
+// The emergency third quarterback: on the 53 (never an elevated player), behind two healthy ones. He sits first because he can still play if both get hurt.
+G.qb3 = (t, ok = G.act(t).filter(G.fit4)) => { const d = (S.T[t].dep || {}).QB || [], ix = p => { const k = d.indexOf(p.i); return k < 0 ? 99 : k; }, l = ok.filter(p => p.pos === 'QB' && !p.ps).sort((a, b) => ix(a) - ix(b) || b.ovr - a.ovr); return l.length > 2 ? l[2].i : 0; };
 G.sits = (t, el = G.els(t), picks = G.picksGd(t) ? G.gdy().out : []) => {   // who does not dress: hurt players, his picks, then the staff fills the rest
   const all = G.act(t).concat(el.map(i => S.P[i])), hurt = all.filter(p => !G.fit4(p)), ok = all.filter(G.fit4), ol = () => ok.filter(p => isOL(p) && !out.includes(p.i)).length, out = []; const need = () => Math.max(0, ok.length - (ol() >= 8 ? 48 : 47));
   for (const i of picks) { const p = S.P[i]; if (out.length < need() && p && ok.includes(p) && !out.includes(i)) out.push(i); } const mine = out.length;
   const d = S.T[t].dep || {}, rk = p => { const k = (d[p.pos] || []).filter(i => { const q = S.P[i]; return q && ok.includes(q) && !out.includes(i); }).indexOf(p.i); return k < 0 ? 9 : k; };
+  const q3 = G.qb3(t, ok); if (q3 && need() > out.length && !out.includes(q3) && ok.filter(p => p.pos === 'QB' && !p.ps && !out.includes(p.i)).length > 2) out.push(q3);
   while (out.length < need()) { const n = ol(); const c = ok.filter(p => !out.includes(p.i) && !el.includes(p.i) && rk(p) >= STARTERS[p.pos] && !(isOL(p) && n <= 8)).map(p => [p, (rk(p) + 1 - DRESS[p.pos]) * 6 - p.ovr * .15])
       .sort((x, y) => y[1] - x[1])[0]; if (!c) break; out.push(c[0].i); }
   return { hurt: hurt.map(p => p.i), out, up: el.length, ok: ok.length, mine, max: ol() >= 8 ? 48 : 47 };
