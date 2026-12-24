@@ -288,11 +288,15 @@ function play(g, go4) {
   else { g.dist -= y; g.dn++; if (g.dn > 4) { const ev = say(g, txt + ' Turnover on downs.', { ...e0, big: 'miss' }); endDrive(g, 'Downs'); if (otCheck(g)) return finish(g); newDrive(g, op, 100 - g.yl); return ev; } }
   return say(g, txt, e0);
 }
+// How often each position gets hurt badly enough to miss a game (percent of games, players on the field half the time or more) and how long they miss.
+// From NFL snap counts, injury reports and rosters, 2021 to 2025, with small samples pulled toward the average.
+const HURT_PLAY = .0225, HURT = { QB: 4.1, RB: 2.9, WR: 3.5, TE: 2.8, OT: 4, OG: 3, C: 3.5, EDGE: 2.4, DT: 2.4, LB: 3.1, CB: 4.4, S: 3.8 };
+const missWeeks = () => { const z = G.r(); return z < .24 ? 0 : z < .53 ? 1 : z < .68 ? 2 : z < .76 ? 3 : z < .85 ? G.ri(4, 5) : z < .895 ? G.ri(6, 8) : z < .925 ? G.ri(9, 16) : G.ri(18, 36); };   // 0 is a knock: out today, back next week
 function injure(g, u, v) {
-  if (G.r() > .0155) return; const t = G.r() < .5 ? g.pos : opp(g, g.pos), w = t === g.pos ? u : v, me = t === S.U.team, pool = t === g.pos ? [u.qb, ...u.rbs, ...u.wrs.slice(0, 3), ...u.tes.slice(0, 1), ...u.ol] : [...v.eds, ...v.dts, ...v.lbs, ...v.cbs, ...v.ss];
-  const p = G.wpick(pool, x => x.ghost || x.gi ? 0 : ({ QB: .45, RB: 1.5, WR: 1.1 }[x.pos] || 1) * (G.age(x) > 30 ? 1.25 : 1) * (x.tr && x.tr.includes('Ironman') ? .45 : 1)); if (!p || p.ghost) return; if (me && G.r() > .8 + S.U.injRisk + (S.U.m.fatigue - 40) * .006) return;
-  const z = G.r(), wk = z < .5 ? G.ri(1, 2) : z < .8 ? G.ri(3, 5) : z < .94 ? G.ri(6, 12) : G.ri(18, 34); p.gi = wk; g.hurt.push({ i: p.i, n: p.n, pos: p.pos, t, wk });
-  p.inj = wk; const nu = dayUnits(g, t); g.S[t].u = nu; g.log.push({ type: 'play', kind: 'inj', q: g.q, clk: mmss(g.clk), t, txt: `${p.n} (${p.pos}, ${S.T[t].nick}) goes down and heads inside.`, sc: { ...g.sc }, big: 'inj' });
+  if (G.r() > HURT_PLAY) return; const t = G.r() < .5 ? g.pos : opp(g, g.pos), w = t === g.pos ? u : v, me = t === S.U.team, pool = t === g.pos ? [u.qb, ...u.rbs, ...u.wrs.slice(0, 3), ...u.tes.slice(0, 1), ...u.ol] : [...v.eds, ...v.dts, ...v.lbs, ...v.cbs, ...v.ss];
+  const p = G.wpick(pool, x => x.ghost || x.gi ? 0 : (HURT[x.pos] || 2) * (x === u.rbs[1] || x === v.eds[2] || x === v.dts[2] || x === v.lbs[2] ? .5 : 1) * (G.age(x) > 30 ? 1.25 : 1) * (x.tr && x.tr.includes('Ironman') ? .45 : 1)); if (!p || p.ghost) return; if (G.r() > (me ? .8 + S.U.injRisk + (S.U.m.fatigue - 40) * .006 : .8)) return;
+  const wk = missWeeks(); p.gi = wk; g.hurt.push({ i: p.i, n: p.n, pos: p.pos, t, wk });
+  p.inj = wk + 1; const nu = dayUnits(g, t); g.S[t].u = nu; g.log.push({ type: 'play', kind: 'inj', q: g.q, clk: mmss(g.clk), t, txt: `${p.n} (${p.pos}, ${S.T[t].nick}) goes down and heads inside.`, sc: { ...g.sc }, big: 'inj' });
 }
 // Post-game: move game stats into season stats, apply injuries, results
 G.settle = g => {

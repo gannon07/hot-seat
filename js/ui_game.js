@@ -1,6 +1,10 @@
 // Game day: scoreboard, drive tracker, play feed, decisions, other scores.
 let GM = null;
-A.kick = () => gate(() => G.picksGd(S.U.team) && G.shorts(S.U.team).length ? shortDlg() : kick_());
+A.kick = () => gate(() => { const l = G.gm() ? G.irReady(S.U.team).filter(p => p.ir.ask !== S.week) : []; l.length ? irDlg() : preKick(); });
+// Before kickoff: somebody is healthy and still on injured reserve
+const irDlg = () => { const l = G.irReady(S.U.team); UI.dlgR = irDlg; open_(`<div class="pad"><h2 style="padding-right:50px">${l.length ? `${l.length > 1 ? `${l.length} players are` : `${esc(l[0].n)} is`} healthy on injured reserve` : 'You are set'}</h2>${l.length ? `<p class="mut" style="margin-top:8px">Activate ${l.length > 1 ? 'them' : 'him'} to play this week. You have ${G.irLeft(S.U.team)} return${G.irLeft(S.U.team) === 1 ? '' : 's'} left.</p>${l.map(irRow).join('')}${irFull()}` : ''}<div class="btns" style="margin-top:18px">${btn(l.length ? 'Play without ' + (l.length > 1 ? 'them' : 'him') : 'Kick off', 'irSkip', '', 'p')}${l.length && irFull() ? btn('Open roster', 'go', 'roster', 's') : ''}${btn('Not yet', 'close', '', 's')}</div></div>`); };
+A.irSkip = () => { for (const p of G.irReady(S.U.team)) p.ir.ask = S.week; UI.dlgR = null; $('#dlg').close(); preKick(); };
+const preKick = () => (() => G.picksGd(S.U.team) && G.shorts(S.U.team).length ? shortDlg() : kick_())();
 const PN = { QB: 'quarterback', RB: 'running back', WR: 'receiver', TE: 'tight end', OT: 'tackle', OG: 'guard', C: 'center', EDGE: 'edge rusher', DT: 'defensive tackle', LB: 'linebacker', CB: 'corner', S: 'safety', K: 'kicker', P: 'punter' };
 // Not enough healthy starters somewhere: ask before kickoff
 const shortDlg = () => {

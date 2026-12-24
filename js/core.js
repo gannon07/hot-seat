@@ -55,6 +55,7 @@ G.irTag = t => !(S.phase === 'pre' && G.nAct(t) > 53) ? 1 : (S.T[t].irP || 0) < 
 G.toIR = p => { const T = S.T[p.t], k = G.irTag(p.t); p.ir = { n: 0, ret: k ? 1 : 0, used: k === 2 ? 1 : 0 }; if (k === 2) { T.irP = (T.irP || 0) + 1; T.irU = (T.irU || 0) + 1; } G.auto(p.t, true); };
 G.irNo = p => !p.ir.ret ? 'Out for the season.' : p.ir.n < IR_MIN ? `${IR_MIN - p.ir.n} more game${IR_MIN - p.ir.n > 1 ? 's' : ''} before he can return.` : p.inj ? `Still hurt, about ${p.inj} week${p.inj > 1 ? 's' : ''}.` : !p.ir.used && !G.irLeft(p.t) ? 'You have used all your returns.' : '';   // '' means he can come back
 G.offIR = p => { const T = S.T[p.t]; if (!p.ir.used) T.irU = (T.irU || 0) + 1; p.ir = 0; G.auto(p.t, true); };
+G.irReady = t => G.irOpen() ? G.irs(t).filter(p => !G.irNo(p)).sort((a, b) => b.ovr - a.ovr) : [];
 G.irReset = () => { for (const p of G.all()) { if (p.ir) p.ir = 0; if (p.elv) p.elv = 0; } for (const t in S.T) { S.T[t].irU = S.T[t].irP = 0; G.auto(t, true); } };
 G.all = () => Object.values(S.P);
 G.user = () => S.U;

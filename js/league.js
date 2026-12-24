@@ -170,7 +170,7 @@ G.initP = p => { p.mor = G.ri(52, 72); p.tru = G.ri(48, 62); p.form = 0; p.formW
 
 // ---------- weekly ----------
 G.simWeek = gs => { for (const x of gs) { if (x.done) continue; const g = G.newGame(x.a, x.h); g.fin(); G.recordGame(x, g); } };
-G.recordGame = (x, g) => { x.done = 1; x.as = g.sc[x.a]; x.hs = g.sc[x.h]; G.settle(g); const m = Math.abs(x.as - x.hs); if (!g.pl) { const w = x.as > x.hs ? x.a : x.h, l = w === x.a ? x.h : x.a; if (S.pw && S.pw[w] - S.pw[l] > 18 && m > 0) G.news(`${S.T[w].nick} stun the ${S.T[l].nick} ${Math.max(x.as, x.hs)}-${Math.min(x.as, x.hs)}.`, 'Results'); } for (const h of g.hurt) { const p = S.P[h.i]; if (p && (h.wk >= 6 && p.ovr >= 80 || p.ovr >= 88)) G.news(`${p.n} (${p.pos}, ${S.T[h.t].nick}) out ${h.wk >= 18 ? 'for the season' : `about ${h.wk} week${h.wk > 1 ? 's' : ''}`}.`, 'Injury', p.ovr >= 90 ? 1 : 0); } };
+G.recordGame = (x, g) => { x.done = 1; x.as = g.sc[x.a]; x.hs = g.sc[x.h]; G.settle(g); const m = Math.abs(x.as - x.hs); if (!g.pl) { const w = x.as > x.hs ? x.a : x.h, l = w === x.a ? x.h : x.a; if (S.pw && S.pw[w] - S.pw[l] > 18 && m > 0) G.news(`${S.T[w].nick} stun the ${S.T[l].nick} ${Math.max(x.as, x.hs)}-${Math.min(x.as, x.hs)}.`, 'Results'); } for (const h of g.hurt) { const p = S.P[h.i]; if (p && h.wk && (h.wk >= 6 && p.ovr >= 80 || p.ovr >= 88)) G.news(`${p.n} (${p.pos}, ${S.T[h.t].nick}) out ${h.wk >= 18 ? 'for the season' : `about ${h.wk} week${h.wk > 1 ? 's' : ''}`}.`, 'Injury', p.ovr >= 90 ? 1 : 0); } };
 G.tick = () => { for (const p of G.all()) { if (p.inj > 0) p.inj--; if (p.formW > 0 && --p.formW === 0) p.form = 0; } };
 
 // ---------- season end: awards, records, retirements ----------
