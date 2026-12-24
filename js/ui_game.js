@@ -1,6 +1,14 @@
 // Game day: scoreboard, drive tracker, play feed, decisions, other scores.
 let GM = null;
-A.kick = () => gate(kick_);
+A.kick = () => gate(() => G.picksGd(S.U.team) && G.shorts(S.U.team).length ? shortDlg() : kick_());
+const PN = { QB: 'quarterback', RB: 'running back', WR: 'receiver', TE: 'tight end', OT: 'tackle', OG: 'guard', C: 'center', EDGE: 'edge rusher', DT: 'defensive tackle', LB: 'linebacker', CB: 'corner', S: 'safety', K: 'kicker', P: 'punter' };
+// Not enough healthy starters somewhere: ask before kickoff
+const shortDlg = () => {
+  const t = S.U.team, sh = G.shorts(t), el = G.els(t), full = el.length >= EL_GAME; UI.dlgR = shortDlg;
+  open_(`<div class="pad"><h2 style="padding-right:50px">${sh.length ? 'You are short on starters' : 'You are set'}</h2>${sh.map(pos => { const n = G.healthy(t, pos, el), c = G.pss(t).filter(p => p.pos === pos && G.elOk(p) && !el.includes(p.i)).sort((a, b) => b.ovr - a.ovr).slice(0, 4); return `<h4 style="margin-top:16px">${n ? `Only ${n}` : 'No'} healthy ${PN[pos]}${n === 1 ? '' : 's'}. You start ${STARTERS[pos]}.</h4>${full ? `<p class="sm mut">You have already elevated ${EL_GAME}.</p>` : c.length ? c.map(p => `<div class="row"><div class="x"><b>${esc(p.n)}</b><div class="sm mut">${p.pos}, ${elNote(p)}</div></div>${ovr(p.ovr)}${btn('Elevate', 'elev', p.i, 's')}</div>`).join('') : `<p class="sm mut">Nobody on your practice squad can fill in there.</p>`}`; }).join('')}${sh.length ? `<p class="sm mut" style="margin-top:14px">Without help, someone plays out of position.</p>` : ''}
+  <div class="btns" style="margin-top:18px">${btn(sh.length ? 'Play anyway' : 'Kick off', 'kick2', '', 'p')}${sh.length && G.gm() ? btn('Free agents', 'go', 'fa', 's') : ''}${btn('Not yet', 'close', '', 's')}</div></div>`);
+};
+A.kick2 = () => { UI.dlgR = null; $('#dlg').close(); kick_(); };
 const kick_ = () => {
   if (G.ready().length) { toast(G.ready()[0]); return; } const x = G.myGame(); if (!x || x.done) return adv_(); Save.now();
   const g = G.kickoff(true); const oth = []; for (const o of G.gamesNow()) if (o !== x && !o.done) { const q = G.newGame(o.a, o.h, { playoff: S.phase === 'playoffs' }); q.fin(); G.recordGame(o, q); oth.push({ a: o.a, h: o.h, qs: q.qs, as: o.as, hs: o.hs }); } if (S.phase === 'playoffs') { }

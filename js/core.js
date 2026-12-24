@@ -55,7 +55,7 @@ G.irTag = t => !(S.phase === 'pre' && G.nAct(t) > 53) ? 1 : (S.T[t].irP || 0) < 
 G.toIR = p => { const T = S.T[p.t], k = G.irTag(p.t); p.ir = { n: 0, ret: k ? 1 : 0, used: k === 2 ? 1 : 0 }; if (k === 2) { T.irP = (T.irP || 0) + 1; T.irU = (T.irU || 0) + 1; } G.auto(p.t, true); };
 G.irNo = p => !p.ir.ret ? 'Out for the season.' : p.ir.n < IR_MIN ? `${IR_MIN - p.ir.n} more game${IR_MIN - p.ir.n > 1 ? 's' : ''} before he can return.` : p.inj ? `Still hurt, about ${p.inj} week${p.inj > 1 ? 's' : ''}.` : !p.ir.used && !G.irLeft(p.t) ? 'You have used all your returns.' : '';   // '' means he can come back
 G.offIR = p => { const T = S.T[p.t]; if (!p.ir.used) T.irU = (T.irU || 0) + 1; p.ir = 0; G.auto(p.t, true); };
-G.irReset = () => { for (const p of G.all()) if (p.ir) p.ir = 0; for (const t in S.T) { S.T[t].irU = S.T[t].irP = 0; G.auto(t, true); } };
+G.irReset = () => { for (const p of G.all()) { if (p.ir) p.ir = 0; if (p.elv) p.elv = 0; } for (const t in S.T) { S.T[t].irU = S.T[t].irP = 0; G.auto(t, true); } };
 G.all = () => Object.values(S.P);
 G.user = () => S.U;
 G.ut = () => S.U.team;                                         // user team or null
@@ -84,12 +84,36 @@ G.auto = (t, keepOrder) => {
   }
 };
 const SUBS = { OT: ['OG', 'C'], OG: ['C', 'OT'], C: ['OG', 'OT'], EDGE: ['DT', 'LB'], DT: ['EDGE'], LB: ['S', 'EDGE'], CB: ['S'], S: ['CB', 'LB'], RB: ['WR'], WR: ['TE', 'RB'], TE: ['OT', 'WR'], QB: ['RB'], K: ['P'], P: ['K'] };
+// ---------- game day: practice squad elevations and inactives ----------
+// Two elevations a game, three per player in the regular season, no limit in the playoffs. 48 dress with eight linemen, 47 without.
+const EL_GAME = 2, EL_MAX = 3, DEPTH = { QB: 2, RB: 2, WR: 4, TE: 2, OT: 3, OG: 3, C: 1, EDGE: 3, DT: 3, LB: 3, CB: 3, S: 3, K: 1, P: 1 }, DRESS = { QB: 2, RB: 3, WR: 5, TE: 3, OT: 4, OG: 3, C: 2, EDGE: 4, DT: 4, LB: 5, CB: 5, S: 4, K: 1, P: 1 }, isOL = p => ['OT', 'OG', 'C'].includes(p.pos);
+G.fit4 = p => !p.inj && !p.hold;
+G.elOk = p => p.ps && G.fit4(p) && (S.phase === 'playoffs' || (p.elv || 0) < EL_MAX);
+G.picksGd = t => t === G.ut() && S.U.role === 'hc';                // this team's game-day list is the user's to set
+G.gdy = () => { const U = S.U, k = S.year * 100 + S.week; if (!U.gdy || U.gdy.k !== k || U.gdy.t !== U.team) U.gdy = { k, t: U.team, el: [], out: [] }; return U.gdy; };   // this week's choices, empty until he makes one
+G.healthy = (t, pos, el = []) => G.act(t).filter(p => p.pos === pos && G.fit4(p)).length + el.filter(i => S.P[i].pos === pos).length;
+G.els = t => {                                                   // who comes up this week
+  const mine = G.picksGd(t), el = mine ? G.gdy().el.filter(i => S.P[i] && S.P[i].t === t && G.elOk(S.P[i])).slice(0, EL_GAME) : []; if (mine && !S.auto) return el;
+  while (el.length < EL_GAME) { let b = null, bs = 0; for (const pos of POS) { const n = G.healthy(t, pos, el); if (n >= DEPTH[pos]) continue; const c = G.pss(t).filter(p => p.pos === pos && G.elOk(p) && !el.includes(p.i)).sort((x, y) => y.ovr - x.ovr)[0], w = (n < STARTERS[pos] ? 10 : 1) + DEPTH[pos] - n; if (c && w > bs) { b = c; bs = w; } } if (!b) break; el.push(b.i); }
+  return el;
+};
+G.sits = (t, el = G.els(t), picks = G.picksGd(t) ? G.gdy().out : []) => {   // who does not dress: hurt players, his picks, then the staff fills the rest
+  const all = G.act(t).concat(el.map(i => S.P[i])), hurt = all.filter(p => !G.fit4(p)), ok = all.filter(G.fit4), ol = () => ok.filter(p => isOL(p) && !out.includes(p.i)).length, out = []; const need = () => Math.max(0, ok.length - (ol() >= 8 ? 48 : 47));
+  for (const i of picks) { const p = S.P[i]; if (out.length < need() && p && ok.includes(p) && !el.includes(i) && !out.includes(i)) out.push(i); } const mine = out.length;
+  const d = S.T[t].dep || {}, rk = p => { const k = (d[p.pos] || []).filter(i => { const q = S.P[i]; return q && ok.includes(q) && !out.includes(i); }).indexOf(p.i); return k < 0 ? 9 : k; };
+  while (out.length < need()) { const n = ol(); const c = ok.filter(p => !out.includes(p.i) && !el.includes(p.i) && rk(p) >= STARTERS[p.pos] && !(isOL(p) && n <= 8)).map(p => [p, (rk(p) + 1 - DRESS[p.pos]) * 6 - p.ovr * .15])
+      .sort((x, y) => y[1] - x[1])[0]; if (!c) break; out.push(c[0].i); }
+  return { hurt: hurt.map(p => p.i), out, mine, max: ol() >= 8 ? 48 : 47 };
+};
+G.shorts = t => { const el = G.els(t); return POS.filter(pos => G.healthy(t, pos, el) < STARTERS[pos]); };       // positions without enough healthy starters
+G.dayList = t => { const el = G.els(t), s = G.sits(t, el); return { el, off: s.out.concat(s.hurt) }; };
 // healthy lineup for a position; pulls emergency players from neighbours when thin
 G.line = (t, pos, n) => {
-  const d = S.T[t].dep || {}; let l = (d[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.inj && !p.hold);
-  if (l.length < n) l = l.concat(G.pss(t).filter(p => p.pos === pos && !p.inj));
+  const d = S.T[t].dep || {}; let l = (d[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.inj && !p.hold); const gd = G._gd, sit = p => !!gd && gd.off.includes(p.i);
+  if (gd) { const a = l.filter(p => !sit(p)); l = a.length || pos !== 'QB' ? a : l; }        // the emergency third quarterback may come in when nobody else is left
+  if (l.length < n) { const el = gd ? gd.el : G.picksGd(t) && !S.auto ? G.els(t) : null; l = l.concat(G.pss(t).filter(p => p.pos === pos && !p.inj && (el ? el.includes(p.i) : G.elOk(p))).sort((a, b) => b.ovr - a.ovr)); }
   l = l.slice(0, n);
-  for (const q of SUBS[pos]) { if (l.length >= n) break; const x = (d[q] || []).map(i => S.P[i]).filter(p => p && !p.inj && !l.includes(p)).slice(STARTERS[q]); for (const p of x) if (l.length < n) l.push(p); }
+  for (const q of SUBS[pos]) { if (l.length >= n) break; const x = (d[q] || []).map(i => S.P[i]).filter(p => p && !p.inj && !p.hold && !sit(p) && !l.includes(p)).slice(STARTERS[q]); for (const p of x) if (l.length < n) l.push(p); }
   while (l.length < n) l.push(G.ghost(pos));
   return l;
 };

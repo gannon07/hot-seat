@@ -32,11 +32,12 @@ G.aiPlan = (t, u, o) => {                                       // AI picks plan
 };
 const sa = (p, k, v = 1) => { if (!p || p.ghost) return; p.gs = p.gs || {}; p.gs[k] = (p.gs[k] || 0) + v; };
 
+const dayUnits = (g, t) => { G._gd = g.gd[t]; try { return G.units(t); } finally { G._gd = null; } };
 G.newGame = (away, home, o = {}) => {
   const g = { away, home, wk: S.week, pl: !!o.playoff, q: 1, clk: 900, sc: { [away]: 0, [home]: 0 }, to: { [away]: 3, [home]: 3 }, qs: { [away]: [0, 0, 0, 0, 0], [home]: [0, 0, 0, 0, 0] }, dn: 0, dist: 10, yl: 30, pos: null, log: [], n: 0, over: false, usr: o.user || null, watch: !!o.watch, ts: {}, drives: [], mom: 0, hurt: [], dec: 0, neutral: !!o.neutral };
-  const HU = S.U; g.S = {};
+  const HU = S.U; g.S = {}; g.gd = { [away]: G.dayList(away), [home]: G.dayList(home) };
   for (const t of [away, home]) {
-    const T = S.T[t], u = G.units(t), me = t === HU.team, st = S.C[T.hc], oc = S.C[T.oc], dc = S.C[T.dc]; const A = me ? HU.at : null, role = me ? HU.role : null;
+    const T = S.T[t], u = dayUnits(g, t), me = t === HU.team, st = S.C[T.hc], oc = S.C[T.oc], dc = S.C[T.dc]; const A = me ? HU.at : null, role = me ? HU.role : null;
     const hO = me && role === 'hc' ? A.off : st ? st.off : 65, hD = me && role === 'hc' ? A.def : st ? st.def : 65, ocv = me && role === 'oc' ? A.off : oc ? oc.off : 62, dcv = me && role === 'dc' ? A.def : dc ? dc.def : 62;
     let bo = (ocv - 65) * .075 + (hO - 68) * .055, bd = (dcv - 65) * .075 + (hD - 68) * .055;
     if (me) { const m = HU.m; bo += HU.prepO * .32; bd += HU.prepD * .32; const all = (m.morale - 55) * .034 + (m.culture - 55) * .028 - Math.max(0, m.fatigue - 40) * .035 + (A.mot - 65) * .03; bo += all; bd += all; const dd = -G.diff() * 1.9; bo += dd; bd += dd; if (HU.role !== 'hc') { bo += 0; } }
@@ -291,13 +292,14 @@ function injure(g, u, v) {
   if (G.r() > .0155) return; const t = G.r() < .5 ? g.pos : opp(g, g.pos), w = t === g.pos ? u : v, me = t === S.U.team, pool = t === g.pos ? [u.qb, ...u.rbs, ...u.wrs.slice(0, 3), ...u.tes.slice(0, 1), ...u.ol] : [...v.eds, ...v.dts, ...v.lbs, ...v.cbs, ...v.ss];
   const p = G.wpick(pool, x => x.ghost || x.gi ? 0 : ({ QB: .45, RB: 1.5, WR: 1.1 }[x.pos] || 1) * (G.age(x) > 30 ? 1.25 : 1) * (x.tr && x.tr.includes('Ironman') ? .45 : 1)); if (!p || p.ghost) return; if (me && G.r() > .8 + S.U.injRisk + (S.U.m.fatigue - 40) * .006) return;
   const z = G.r(), wk = z < .5 ? G.ri(1, 2) : z < .8 ? G.ri(3, 5) : z < .94 ? G.ri(6, 12) : G.ri(18, 34); p.gi = wk; g.hurt.push({ i: p.i, n: p.n, pos: p.pos, t, wk });
-  p.inj = wk; const nu = G.units(t); g.S[t].u = nu; g.log.push({ type: 'play', kind: 'inj', q: g.q, clk: mmss(g.clk), t, txt: `${p.n} (${p.pos}, ${S.T[t].nick}) goes down and heads inside.`, sc: { ...g.sc }, big: 'inj' });
+  p.inj = wk; const nu = dayUnits(g, t); g.S[t].u = nu; g.log.push({ type: 'play', kind: 'inj', q: g.q, clk: mmss(g.clk), t, txt: `${p.n} (${p.pos}, ${S.T[t].nick}) goes down and heads inside.`, sc: { ...g.sc }, big: 'inj' });
 }
 // Post-game: move game stats into season stats, apply injuries, results
 G.settle = g => {
   const a = g.away, h = g.home, A = S.T[a], H = S.T[h], sa_ = g.sc[a], sh = g.sc[h];
   if (!g.pl) { const w = sa_ > sh ? 1 : sa_ < sh ? -1 : 0; const f = (T, O, s, x) => { if (s > 0) T.w++; else if (s < 0) T.l++; else T.t2++; if (T.div === O.div && T.conf === O.conf) { if (s > 0) T.dw++; else if (s < 0) T.dl++; } if (T.conf === O.conf) { if (s > 0) T.cw++; else if (s < 0) T.cl++; } T.stk = s === 0 ? 0 : Math.sign(T.stk) === s ? T.stk + s : s; }; f(A, H, w); f(H, A, -w); A.pf += sa_; A.pa += sh; H.pf += sh; H.pa += sa_; }
   for (const t of [a, h]) for (const p of G.irs(t)) p.ir.n++;
+  if (!g.pl) for (const t of [a, h]) for (const i of g.gd[t].el) { const p = S.P[i]; p.elv = (p.elv || 0) + 1; G.addDead(t, S.year, G.minSal(p.ex) / 18); }       // one week of minimum pay counts on the cap
   for (const [t, T] of [[a, A], [h, H]]) {
     const s = g.ts[t], q = T.ss; const o = g.ts[t === a ? h : a]; if (!g.pl) { q.g++; q.o += s.yds; q.d += o.yds; q.to += o.to - s.to; q.sk += s.sk; }
     const u = g.S[t].u, st = new Set([u.qb, u.rbs[0], ...u.wrs.slice(0, 3), u.tes[0], ...u.ol, ...u.eds.slice(0, 2), ...u.dts.slice(0, 2), ...u.lbs.slice(0, 2), ...u.cbs.slice(0, 3), ...u.ss, u.k, u.pu]);
