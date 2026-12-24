@@ -69,9 +69,9 @@ const onsideP = (g, from) => clamp(.07 + (g.S[from].u.kr - 76) * .0015, .045, .1
 // Two scores down, from about 5 minutes. Three scores down, a bit over half the time from 7 minutes.
 const onsideCall = (g, from) => { const d = -lead(g, from), T = clamp(g.to[from], 0, 3); if (g.q !== 4 || d <= 0) return false; return d <= 8 ? g.clk < [190, 138, 132, 92][T] + G.nrm(0, 14) : d <= 16 ? g.clk < [390, 380, 310, 295][T] + G.nrm(0, 45) : d <= 24 ? G.r() < (g.clk < 420 ? .58 : .3) : G.r() < .12; };
 function kickNext(g) {
-  const from = opp(g, g.rec), u = g.usr, d = lead(g, from); if (g.osNext && from === u) { g.osNext = 0; return onside(g, from); }
+  const from = opp(g, g.rec), u = g.usr, d = lead(g, from);
   const call = onsideCall(g, from);
-  if (u && g.watch && from === u && S.U.role === 'hc' && g.clk > 0 && (g.q === 4 && d < 0 && d >= -24 && (g.clk < 300 || d < -8 && g.clk < 480))) {
+  if (u && g.watch && from === u && S.U.role === 'hc' && g.clk > 0 && g.q === 4 && d < 0 && (d >= -8 ? g.clk < 240 : d >= -16 ? g.clk < 480 : d >= -24)) {
     g.dec++; g.wait = { type: 'decision', kind: 'onside', title: 'Kick it deep or go onside?', text: `You trail by ${-d} with ${mmss(g.clk)} left and have ${g.to[u]} timeout${g.to[u] === 1 ? '' : 's'}.`, opts: [{ k: 'deep', l: 'Kick deep', h: 'Trust your defense to get it back' }, { k: 'on', l: 'Onside kick', h: `About ${Math.round(onsideP(g, from) * 100)}% to recover. Miss and they start near midfield` }], def: call ? 'on' : 'deep' }; return g.wait;
   }
   return call && !(u && g.watch && from === u) ? onside(g, from) : kickoff(g, from);
