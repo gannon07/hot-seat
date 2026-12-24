@@ -134,6 +134,28 @@ G.aiIR = t => {
   if (!G.irOpen()) return; for (const p of G.act(t)) if (p.inj >= IR_MIN) G.toIR(p);
   for (const p of G.irs(t).sort((a, b) => b.ovr - a.ovr)) { const l = G.act(t).map(q => q.ovr).sort((a, b) => a - b); if (!G.irNo(p) && (l.length < 53 || p.ovr > l[3])) G.offIR(p); }
 };
+// ---------- waiver wire ----------
+// Under four seasons, or anyone once the trade deadline is past. The claiming team takes over his contract; the old team keeps the bonus.
+G.wvRule = p => ['camp', 'pre', 'week'].includes(S.phase) && p.ovr >= 58 && !!p.con && (p.ex < 4 || S.phase === 'week' && S.week > G.deadline + 1);
+G.wvCon = p => { const y = S.year, k = 1 - G.paidP(p, y), at = G.paid(y), c = { ...p.con, y: p.con.y.filter(r => r[0] >= y && !r[5]).map(r => { const z = r[0] === y ? k : 1; return [r[0], Math.round(r[1] * z), 0, Math.round(r[3] * z), Math.round(r[4] * z), 0]; }) }; delete c.rs; delete c.fr; if (at > 0) c.fr = [y, at]; return c.y.length ? c : null; };
+G.wire = pos => (S.wv || []).filter(w => { const p = S.P[w.i]; return p && p.wv && p.t === 'FA' && (!pos || p.pos === pos); }).sort((a, b) => S.P[b.i].ovr - S.P[a.i].ovr);
+// first call goes to the worst team: draft order through week 3, then this year's standings
+G.wvOrder = () => { const ts = Object.keys(S.T); return S.phase === 'week' && S.week > 3 ? ts.sort((a, b) => G.pct(S.T[a]) - G.pct(S.T[b]) || (S.pw[b] || 0) - (S.pw[a] || 0)) : S.order && S.order.length === ts.length ? S.order.slice() : ts.sort((a, b) => S.T[a].lw - S.T[b].lw); };
+G.wvHit = w => { const r = w.con.y[0]; return r[0] === S.year ? r[1] + r[3] : 0; };
+// would this AI team put in a claim? Settled per player and team, so asking twice gives the same answer
+G.wvWants = (t, w) => { const p = S.P[w.i]; if (t === w.from || G.space(t) < G.wvHit(w)) return false; const l = G.act(t).filter(q => q.pos === p.pos && !q.inj).sort((a, b) => b.ovr - a.ovr), up = p.ovr - (l[IDEAL[p.pos] - 1]?.ovr ?? 50), roll = ((p.i * 7919 + t.charCodeAt(0) * 104729 + t.charCodeAt(1) * 1299 + S.week * 31 + S.year) % 1000) / 1000; return up > 0 && roll < clamp(.004 + (p.ovr - 62) * .012 + up * .005 + (G.age(p) < 25 ? Math.max(0, p.pot - 74) * .01 : 0), .01, .45); };
+G.wvAward = (w, t) => { const p = S.P[w.i]; G.place(p, t); p.con = w.con; p.mor = 58; p.tru = 55; S.wv = S.wv.filter(x => x !== w); if (p.ovr >= 70 || t === G.ut()) G.news(`${S.T[t].nick} claim ${p.pos} ${p.n} off waivers from the ${S.T[w.from].nick}.`, 'Transactions'); };
+// make room without cutting the man just claimed
+G.wvRoom = (t, keep) => { let n = 0; while (G.nAct(t) > 53 && n++ < 5) { const l = G.act(t), c = {}; l.forEach(q => c[q.pos] = (c[q.pos] || 0) + 1); const k = l.filter(q => !keep.includes(q.i) && c[q.pos] > MINP[q.pos]).sort((a, b) => a.ovr + (a.pot - a.ovr) * .35 + G.deadSum(a) / 900 - (b.ovr + (b.pot - b.ovr) * .35 + G.deadSum(b) / 900))[0]; if (!k) break; G.cut(k, false, true); } G.fixRoster(t); };
+G.claim = p => {
+  const u = G.ut(), w = (S.wv || []).find(x => x.i === p.i); if (!w || !p.wv) return { no: `${p.n} is no longer on waivers.` }; if (G.nAct(u) >= 53) return { no: 'You are at 53. Cut someone or use injured reserve first.' }; if (G.wvHit(w) > G.space(u)) return { no: `He counts ${G.money(G.wvHit(w))} on your cap, and you do not have the room.` };
+  for (const t of G.wvOrder()) { if (t === u) { G.wvAward(w, u); G.auto(u, true); G.log('sign', p, u, { apy: G.hit(p), yrs: G.yrsLeft(p), mv: G.mv(p) }); return { ok: 1, m: `${p.n} is yours. He keeps his old contract.` }; } if (t !== u && G.wvWants(t, w)) { G.wvAward(w, t); G.wvRoom(t, [p.i]); return { lost: 1, m: `The ${S.T[t].nick} claimed ${p.n} too, and they were ahead of you in line.` }; } }
+  return { no: 'The claim did not go through.' };
+};
+G.wvClear = () => {                                              // the window closes: AI claims go through, everyone else is a free agent
+  const l = G.wire(), got = {}, ord = G.wvOrder().filter(t => G.ai(t)); S.wv = l; for (const w of l) for (const t of ord) if (!got[t] && G.wvWants(t, w)) { got[t] = w.i; G.wvAward(w, t); break; }
+  for (const w of S.wv) if (S.P[w.i]) S.P[w.i].wv = 0; S.wv = []; for (const p of G.all()) if (p.wv) p.wv = 0; for (const t in got) G.wvRoom(t, [got[t]]);
+};
 G.fixRoster = (t, final) => {                                    // get to 53 with enough bodies everywhere
   if (G.ai(t)) G.aiIR(t);
   if (S.phase === 'pre' || S.phase === 'week' || S.phase === 'playoffs' || final) {
@@ -283,4 +305,4 @@ G.carousel2 = () => {                                            // fill jobs; m
   for (const t in S.T) for (const r of ['oc', 'dc']) if (!S.T[t][r] && !(t === u && (G.gm() || S.U.role === 'hc' || S.U.role === r))) { const l = G.pool(r).slice(0, 12); const c = l.length > 3 ? G.wpick(l, x => Math.pow(Math.max(1, G.coachVal(x) - 50), 2)) : G.mkCoach(r); G.hire(c, t, r); } S.vac = [];
   for (const r of ['oc', 'dc']) while (G.pool(r).length < 14) G.mkCoach(r); for (const c of Object.values(S.C)) if (c && !c.t && (c.idle = (c.idle || 0) + 1) > 4 && c.gen) delete S.C[c.i]; else if (c && c.t) c.idle = 0; else if (c && c.age++ > 70) c.ret = 1;
 };
-G.fap = pos => G.all().filter(p => p.t === 'FA' && (!pos || p.pos === pos)).sort((a, b) => b.ovr - a.ovr);
+G.fap = pos => G.all().filter(p => p.t === 'FA' && !p.wv && (!pos || p.pos === pos)).sort((a, b) => b.ovr - a.ovr);

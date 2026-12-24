@@ -1265,11 +1265,13 @@ EVENTS.push(
      o(1.5,"He was in camp with half their secondary, and he remembers their hand signals.",{prepO:4,p:{morale:2}}),
      o(2,"Very little, it turns out, and that was not what he came in for.",{p:{morale:-4,trust:-4}}))
   ]},
-{ id:'waiver_claim', cat:'front', when:['week'], gm:true, w:1, cd:36, scene:'warroom',
+{ id:'waiver_claim', cat:'front', when:['week'], gm:true, w:2.4, cd:14, subj:'wire', scene:'warroom',
   cond:c=>!c.has('walt_gone'),
   title:'Four o\'clock on the wire',
-  text:"The waiver wire has a former second-rounder on it whom Walt Pruss once called \"a first-rounder with a second-round attention span.\" Your position coach wants nothing to do with him. The deadline for a claim is in fifty minutes and Priya Raman is already talking.",
+  text:"{p}, a {pos}, is on the waiver wire. Walt Pruss once called him \"a first-rounder with a second-round attention span.\" Your position coach wants nothing to do with him. The deadline for a claim is in fifty minutes and Priya Raman is already talking.",
   choices:[
+   C('Put in a claim for {pl}',
+     o(3,"The paperwork goes in with nine minutes to spare. Walt is smiling. Your position coach is not.",{claim:1,staff:-1})),
    C('Back Walt, study him seriously',
      o(3,"You watch twenty minutes of him at full speed. The position coach watches you watch it.",{staff:-3,xp:{eval:1},scout:1})),
    C('Back the position coach',

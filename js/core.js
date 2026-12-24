@@ -70,7 +70,7 @@ G.diff = () => (S.U.diff - 50) / 50;                           // -1 forgiving .
 
 // ---------- roster moves ----------
 G.place = (p, t) => { G.unplace(p); p.t = t; p.ps = 0; if (t !== 'FA' && t !== 'RET') S.R[t].push(p.i); };
-G.unplace = p => { if (p.ir) p.ir = 0; if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };
+G.unplace = p => { if (p.ir) p.ir = 0; if (p.wv) p.wv = 0; if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };
 // practice squad: 16 spots, at most 6 for players with more than two years in the league
 const PS_MAX = 16, PS_VET = 6;
 G.psVets = t => G.pss(t).filter(p => p.ex > 2).length;
@@ -221,8 +221,8 @@ G.restructure = (p, voids = 0, test = false) => {               // base to bonus
   p.con.rs = S.year; return sv;
 };
 G.cut = (p, j1 = false, quiet = false) => {
-  const t = p.t; if (!S.T[t]) return; if (!p.ps) { const [a, b] = G.dead(p, S.year, j1); G.addDead(t, S.year, a); G.addDead(t, S.year + 1, b); if (a + b > 8000 || p.ovr >= 82) G.news(`${G.full(t)} release ${p.pos} ${p.n}.`, 'Transactions', p.ovr >= 82); if (t === G.ut() && !quiet) G.log('cut', p, t); }
-  G.unplace(p); p.t = 'FA'; p.ps = 0; p.con = null; p.req = 0; p.hold = 0; p.cb = [t, S.year];
+  const t = p.t; if (!S.T[t]) return; const wc = G.ai(t) && !p.ps && G.wvRule(p) ? G.wvCon(p) : null; if (!p.ps) { const [a, b] = G.dead(p, S.year, j1); G.addDead(t, S.year, a); G.addDead(t, S.year + 1, b); if (a + b > 8000 || p.ovr >= 82) G.news(`${G.full(t)} release ${p.pos} ${p.n}.`, 'Transactions', p.ovr >= 82); if (t === G.ut() && !quiet) G.log('cut', p, t); }
+  G.unplace(p); p.t = 'FA'; p.ps = 0; p.con = null; p.req = 0; p.hold = 0; p.cb = [t, S.year]; if (wc) { p.wv = 1; (S.wv = S.wv || []).push({ i: p.i, from: t, con: wc }); }
 };
 G.log = (k, p, t, x = {}) => { S.txn.unshift({ y: S.year, w: S.phase === 'week' ? 'Week ' + S.week : S.phase, k, n: p ? p.n : '', pos: p ? p.pos : '', i: p ? p.i : 0, t, ...x }); if (S.txn.length > 250) S.txn.length = 250; };
 G.sign = (p, t, con, ext) => { if (ext && p.t === t) G.extend(p, con); else { G.place(p, t); p.con = G.midCon(con); } p.mor = clamp(p.mor + 8, 0, 100); p.pay = 0; p.hold = 0; p.req = 0; G.auto(t, t === G.ut()); };
