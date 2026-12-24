@@ -958,15 +958,15 @@
   // HEAD COACH: football
   // ------------------------------------------------------------------
   HC('h2_onside', { scene: 'practice', cd: 50, w: 1.5 },
-    'A kick nobody expects',
-    "The special teams coordinator has found that the {opp} front line turns and runs before the ball is kicked. He wants to try a surprise onside kick on the opening kickoff. If it works you steal a possession, and if it fails you start the game by handing them one.",
-    ch('Approve it for the opener',
-      o(3, "They practice it behind a curtain of tackling dummies. The secret is out by Thursday, but only in your own cafeteria.", { morale: 4, prepD: -1, prepO: 1, staff: 2 })),
-    ch('Save it for desperation',
-      o(3, "It goes in the folder with the others. He asks what would count as desperate, and he is not entirely joking.", { staff: -2, prepD: 1 })),
-    ch('Approve it, only if winning',
-      o(c => up(c.coach.mgmt), "Up seven, middle of the second quarter, when nobody is thinking about it. He looks at you with new respect.", { staff: 3, prepO: 1, xp: { mgmt: 1 } }),
-      o(2, "The coverage team learns three versions with three conditions. Somebody will kick the wrong one.", { prepD: -2, staff: 1 })));
+    'A kick nobody can catch',
+    "The special teams coordinator has film of the {opp} returners fighting any kickoff that bounces. He wants low knuckleballs into the landing zone on Sunday instead of deep kicks. If it works you pin them inside their 20, and if the ball comes down short they start at their own 40.",
+    ch('Knuckleballs all day',
+      o(3, "Your own returners spend Thursday chasing them into the fence. The kicker has never been this popular with the defense.", { morale: 4, prepD: -1, prepO: 1, staff: 2 })),
+    ch('Kick it deep',
+      o(3, "Through the end zone, ball at the 35, no surprises. He puts the film in the folder with his other ideas.", { staff: -2, prepD: 1 })),
+    ch('Only when we have the lead',
+      o(c => up(c.coach.mgmt), "You pick the two spots yourself and script them on the call sheet. He looks at you with new respect.", { staff: 3, prepO: 1, xp: { mgmt: 1 } }),
+      o(2, "The coverage team learns three versions with three conditions. Somebody will cover the wrong one.", { prepD: -2, staff: 1 })));
 
   HC('h2_clock_voice', { scene: 'stadium', cd: 60, cond: c => played(c) && mg(c) <= 8 },
     'Who watches the clock',
