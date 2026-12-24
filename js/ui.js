@@ -48,7 +48,15 @@ A.go = v => { UI.v = v; $('#dlg').open && $('#dlg').close(); render(); scrollTo(
 
 const NAV = () => { const gm = G.gm(), hc = S.U.role === 'hc'; return [['home', 'Office'], ['plan', 'Game plan'], ['roster', 'Roster'], gm && ['cap', 'Cap'], gm && ['trade', 'Trades'], ['fa', 'Free agents'], ['draft', 'Draft'], hc && ['staff', 'Staff'], ['league', 'League'], ['career', 'Career'], ['settings', 'Settings']].filter(Boolean); };
 // Things waiting on you, by page. The More button shows the total for the pages inside it.
-const navCount = () => ({ home: (S.inbox || []).filter(e => !e.done).length, trade: (S.offers || []).filter(G.offLive).length }), navDot = n => n ? `<span class="dot">${n}</span>` : '', TABS = ['home', 'plan', 'roster', 'league'], moreNav = () => NAV().filter(x => !TABS.includes(x[0]));
+const navCount = () => {
+  const p = S.phase, t = S.U.team, c = { home: pendN(), trade: (S.offers || []).filter(G.offLive).length }; if (!t || !G.gm()) return c; const inSeason = ['pre', 'week', 'playoffs'].includes(p);
+  c.cap = p === 'resign' ? dealsUp().length : (inSeason || p === 'fa') && G.space(t) < 0 ? 1 : 0;      // expiring players to decide on, or 1 when over the cap
+  c.fa = inSeason ? Math.max(0, 46 - S.R[t].length) : 0;                                               // signings needed to reach the 46 minimum
+  c.draft = p === 'scout' && S.vis >= 4 || p === 'draft' && S.di < S.dq.length && G.asset(S.dq[S.di]).t === t ? 1 : 0;      // scouting hours to use, or your pick
+  c.staff = ['staff', 'resign'].includes(p) ? ['oc', 'dc'].filter(r => !S.T[t][r]).length : 0;         // coordinator jobs to fill
+  return c;
+};
+const navDot = n => n ? `<span class="dot">${n}</span>` : '', TABS = ['home', 'plan', 'roster', 'league'], moreNav = () => NAV().filter(x => !TABS.includes(x[0]));
 const IC = { home: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z', plan: 'M5 5l5 5M10 5l-5 5M17 17m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M7 20c0-6 9-4 9-9', roster: 'M8 4L3 7l2 5 2-1v9h10v-9l2 1 2-5-5-3c-1 2-7 2-8 0z', league: 'M7 4h10v5a5 5 0 0 1-10 0zM12 14v4M8 20h8M7 6H4c0 4 2 5 3 5M17 6h3c0 4-2 5-3 5', more: 'M5 12h.01M12 12h.01M19 12h.01' };
 const ic = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${k === 'more' ? 3.5 : 1.8}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
 const PH = { pre: 'Preseason', week: 'Week', playoffs: 'Playoffs', end: 'Season review', staff: 'Coaching changes', resign: 'Contracts and tags', fa: 'Free agency', scout: 'Scouting', draft: 'Draft', camp: 'Training camp', out: 'Out of football', legacy: 'Career over' }, RD = ['Wild card', 'Divisional round', 'Conference championship', 'Championship game'];
@@ -126,11 +134,12 @@ A.fixr = () => { const u = S.U.team; const n0 = S.R[u].length, was = S.R[u].slic
 
 // ---------- advancing ----------
 // What is still open that moving on would close for good. far = a long sim that runs past several stages.
+const dealsUp = () => G.ros(S.U.team).filter(x => !x.ps && G.expiring(x) && x.walk !== S.year && x.ovr >= 66).sort((a, b) => b.ovr - a.ovr);
 const openItems = far => {
   const p = S.phase, u = S.U.team, o = [], gm = G.gm(), s = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`, names = l => l.slice(0, 4).map(x => `${x.n} (${x.pos}, ${x.ovr})`).join(', ') + (l.length > 4 ? ` and ${l.length - 4} more` : ''); if (!u) return o;
   if (p === 'end' && S.iv && S.iv.y === S.year && S.iv.offer) o.push([`A job offer from the ${S.T[S.iv.offer.t].nick}`, 'It goes away if you move on without taking it.', 'Look', 'go', 'home']);
   if (!gm) return o;
-  if (p === 'resign' || far && ['end', 'staff'].includes(p)) { const l = G.ros(u).filter(x => !x.ps && G.expiring(x) && x.walk !== S.year && x.ovr >= 66).sort((a, b) => b.ovr - a.ovr); if (l.length) o.push([`${s(l.length, 'player')} with ${l.length > 1 ? 'deals' : 'a deal'} running out`, `${names(l)}. They become free agents.`, 'Contracts', 'go', 'cap']); }
+  if (p === 'resign' || far && ['end', 'staff'].includes(p)) { const l = dealsUp(); if (l.length) o.push([`${s(l.length, 'player')} with ${l.length > 1 ? 'deals' : 'a deal'} running out`, `${names(l)}. They become free agents.`, 'Contracts', 'go', 'cap']); }
   if (p === 'camp' || far && ['resign', 'fa', 'scout', 'draft'].includes(p)) { const y = S.year + (p === 'resign' ? 1 : 0), l = G.ros(u).filter(x => x.con && x.con.opt && x.con.tp === 'rookie' && x.con.end === y); if (l.length) o.push([s(l.length, 'fifth-year option'), `${names(l)}. No answer counts as declining.`, ...(p === 'camp' ? ['Decide', 'go', 'home'] : [])]); }
   if (p === 'scout' && S.vis >= 4) o.push([`${S.vis} scouting hours left`, 'They do not carry over to the draft.', 'Scout', 'go', 'draft']);
   const g = p === 'week' && G.gameOf(u), dies = x => far || p === 'resign' || p === 'fa' || p === 'week' && !(g && g.done) && (S.week >= G.deadline || x.w !== undefined && S.week + 1 - x.w >= 2), t = (S.offers || []).filter(x => G.offLive(x) && dies(x)); if (t.length) o.push([s(t.length, 'trade offer'), `From the ${[...new Set(t.map(x => S.T[x.t].nick))].join(' and the ')}. ${t.length > 1 ? 'They expire' : 'It expires'} if you move on.`, 'Trades', 'go', 'trade']);
