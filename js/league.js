@@ -5,17 +5,62 @@ G.deadline = 9;                                                 // the Tuesday a
 G.canTrade = () => S.phase === 'pre' || S.phase === 'week' && S.week <= G.deadline + 1 || ['resign', 'fa', 'scout', 'draft', 'camp'].includes(S.phase);
 
 // ---------- schedule ----------
-// Future seasons reuse the shape of the real 2026 schedule: teams are mapped by division and last year's place.
+// Future seasons use the real NFL formula. Opponents: own division twice, one division from the same conference on a 3-year cycle,
+// one from the other conference on a 4-year cycle, and three games against teams that finished in the same place (two in conference, one out).
+// The cycles and who hosts come from the real 2021 to 2026 schedules: every time two divisions meet again, home and away flip.
+// Each 4 x 4 block is 16 bits, row = first division's teams in alphabetical order, bit on = that team is at home.
+const ROT = { D: ['East', 'North', 'South', 'West'], in3: [[0, 2, 1, 3], [0, 1, 2, 3], [0, 3, 1, 2]], x4: [[2, 1, 3, 0], [1, 2, 0, 3], [0, 3, 2, 1], [3, 0, 1, 2]],
+  inH: [['33cc', '6699', '33cc', '9966'], ['cc33', '6699', '33cc', '9966'], ['9966', '33cc', '6699', '33cc']], xH: [['cc33', '9966', '33cc', 'c33c'], ['6699', '33cc', 'cc33', '3cc3'], ['33cc', 'cc33', '6699', '3cc3'], ['cc33', '33cc', 'cc33', '6996']],
+  pl: { AFC: ['EW NE SN WS', 'EW NS SE WN', 'EN NW SE WS', 'EN NS SW WE', 'ES NW SN WE', 'ES NE SW WN'], NFC: ['EN NS SW WE', 'EW NS SE WN', 'ES NE SW WN', 'EW NE SN WS', 'ES NW SN WE', 'EN NW SE WS'] } };   // away division, then home
+G.matchups = y => {
+  const dv = (c, i) => Object.keys(S.T).filter(t => S.T[t].conf === c && S.T[t].div === ROT.D[i]).sort(), at = (c, i, p) => dv(c, i).sort((a, b) => S.T[a].pl - S.T[b].pl)[p], out = [], n = y - 2021, C = ['AFC', 'NFC'];
+  const block = (A, B, hex, flip) => { const m = parseInt(hex, 16); A.forEach((a, i) => B.forEach((b, j) => { const h = (m >> (i * 4 + j) & 1) ^ flip; out.push(h ? [b, a] : [a, b]); })); };
+  for (const c of C) for (let i = 0; i < 4; i++) { const d = dv(c, i); for (const a of d) for (const b of d) if (a !== b) out.push([a, b, 1]); }
+  const k3 = n % 3, f3 = Math.floor((y - 2024) / 3) & 1; C.forEach((c, ci) => { const q = ROT.in3[k3]; for (const z of [0, 1]) block(dv(c, q[z * 2]), dv(c, q[z * 2 + 1]), ROT.inH[k3][ci * 2 + z], f3); });
+  const k4 = (n + 2) % 4, f4 = Math.floor((y - 2023) / 4) & 1; for (let i = 0; i < 4; i++) block(dv('AFC', i), dv('NFC', ROT.x4[n % 4][i]), ROT.xH[k4][i], f4);
+  for (const c of C) for (const e of ROT.pl[c][n % 6].split(' ')) for (let p = 0; p < 4; p++) out.push(['ENSW'.indexOf(e[0]), 'ENSW'.indexOf(e[1])].map(i => at(c, i, p)));
+  for (let i = 0; i < 4; i++) for (let p = 0; p < 4; p++) { const a = at('AFC', i, p), b = at('NFC', ROT.x4[(n + 2) % 4][i], p); out.push(y % 2 ? [b, a] : [a, b]); }
+  return out;
+};
+// Puts the 272 games into 18 weeks. Starts from any legal calendar, then keeps trading games between two weeks while it gets better.
+// Byes in weeks 5 to 14 and never more than 6 teams, division games only in Week 18, no quick rematches, few three-game trips, Detroit and Dallas home on Thanksgiving.
+G.calendar = ms => {
+  const T = Object.keys(S.T), ix = {}; T.forEach((t, i) => { ix[t] = i; }); const g = ms.map(m => ({ a: ix[m[0]], h: ix[m[1]], d: m[2], w: 0 })), at = T.map(() => Array(19).fill(null)), put = (x, w) => { x.w = w; at[x.a][w] = at[x.h][w] = x; }, cut = x => { at[x.a][x.w] = at[x.h][x.w] = null; x.w = 0; };
+  for (const x of g) x.r = x.d ? g.find(z => z.a === x.h && z.h === x.a) : null;
+  const done = new Set(); for (const t of T) { const k = S.T[t].conf + S.T[t].div; if (done.has(k)) continue; done.add(k); const d = G.shuffle(T.filter(q => S.T[q].conf + S.T[q].div === k)); for (const z of [0, 2]) put(g.find(x => x.a === ix[d[z]] && x.h === ix[d[z + 1]]), 18); }
+  const chain = (t, i, j) => { const o = [], q = [t], seen = new Set(q); while (q.length) { const u = q.pop(); for (const w of [i, j]) { const x = at[u][w]; if (x && !o.includes(x)) { o.push(x); const v = x.a === u ? x.h : x.a; if (!seen.has(v)) { seen.add(v); q.push(v); } } } } return [o, seen]; };
+  const swap = (o, i, j) => { const n = o.map(x => x.w === i ? j : i); for (const x of o) cut(x); o.forEach((x, k) => put(x, n[k])); };
+  const free = t => { const o = []; for (let w = 1; w < 18; w++) if (!at[t][w]) o.push(w); return o; };
+  const q = G.shuffle(g.filter(x => !x.w)); let guard = 0; while (q.length && guard++ < 60000) {
+    const x = q.pop(), fa = free(x.a), fh = free(x.h), c = fa.filter(w => fh.includes(w)); if (c.length) { put(x, G.pick(c)); continue; }
+    let ok = 0; if (fa.length && fh.length) for (let k = 0; k < 6 && !ok; k++) { const i = G.pick(fa), j = G.pick(fh), [o, seen] = chain(x.h, i, j); if (!seen.has(x.a)) { swap(o, i, j); put(x, i); ok = 1; } }
+    if (!ok) { const w = G.ri(1, 17), p = [at[x.a][w], at[x.h][w]]; for (const z of new Set(p)) if (z) { cut(z); q.unshift(z); } put(x, w); }
+  }
+  if (q.length) return null;
+  const DET = ix.DET, DAL = ix.DAL, tc = t => { const r = at[t]; let c = 0, run = 0, last = -1; for (let w = 1; w <= 18; w++) { const x = r[w]; if (!x) { if (w < 5 || w > 14) c += 400; continue; } const h = x.h === t ? 1 : 0; if (h === last) { run++; if (run === 3) c += h ? 5 : 14; if (run === 4) c += 60; } else { run = 1; last = h; } if (x.r && x.a === t) { const d = Math.abs(x.w - x.r.w); c += d < 2 ? 200 : d < 3 ? 24 : d < 4 ? 14 : 0; } if (w === 12 && (t === DET || t === DAL) && !h) c += 150; } if ((t === DET || t === DAL) && !r[12]) c += 150; return c; };
+  const bye = Array(19).fill(0); for (const r of at) for (let w = 1; w < 18; w++) if (!r[w]) bye[w]++; const bc = n => n > 6 ? (n - 6) * 60 : 0; const cost = T.map((t, i) => tc(i)); let tot = cost.reduce((a, b) => a + b, 0) + bye.reduce((a, b) => a + bc(b), 0);
+  const N = 26000; for (let k = 0; k < N && tot > 0; k++) {
+    const hot = 30 * (1 - k / N) ** 2 + .3; let t = G.ri(0, 31); if (k % 3) for (let z = 0; z < 6 && !cost[t]; z++) t = G.ri(0, 31); const i = G.ri(1, 17); let j = G.ri(1, 16); if (j >= i) j++;
+    const [o, seen] = chain(t, i, j); if (!o.length) continue; const ts = new Set(seen); for (const x of o) if (x.r) { ts.add(x.a); ts.add(x.h); } const b0 = bc(bye[i]) + bc(bye[j]); let di = 0; for (const u of seen) di += (at[u][i] ? 1 : 0) - (at[u][j] ? 1 : 0);
+    swap(o, i, j); let d = bc(bye[i] + di) + bc(bye[j] - di) - b0; const nc = []; for (const u of ts) { const c = tc(u); nc.push([u, c]); d += c - cost[u]; }
+    if (d <= 0 || G.r() < Math.exp(-d / hot)) { for (const [u, c] of nc) cost[u] = c; bye[i] += di; bye[j] -= di; tot += d; } else swap(o, i, j);
+  }
+  return { g: g.map(x => ({ w: x.w, a: T[x.a], h: T[x.h], s: '' })), tot };
+};
+// Prime time and international games: the same number each week as the real 2026 schedule, better teams on more often.
+G.slots = (sc, y) => {
+  const pt = {}, tn = {}, it = {}, wk = (t, w) => sc.find(x => x.w === w && (x.a === t || x.h === t)), nine = y % 2 ? 'AFC' : 'NFC', q = t => 5 - S.T[t].pl + (16 - ((S.pw || {})[t] || 16)) / 10; for (const t in S.T) pt[t] = tn[t] = it[t] = 0;
+  const need = {}; for (const g of DATA.league.schedule) if (g[3]) need[g[3] + g[0]] = (need[g[3] + g[0]] || 0) + 1;
+  const run = (s, f) => { for (const w of G.shuffle([...Array(18)].map((_, i) => i + 1))) for (let k = need[s + w] || 0; k > 0; k--) { let b = null, bs = -1e9; for (const x of sc) { if (x.w !== w || x.s) continue; const v = f(x, w) + G.r() * 3; if (v > bs) { bs = v; b = x; } } b.s = s; for (const t of [b.a, b.h]) { if (s === 'INT') it[t]++; else pt[t]++; if (s === 'TNF') tn[t]++; } } };
+  const thx = (x, w) => w === 12 && ['DET', 'DAL'].includes(x.h) ? -99 : 0, big = x => q(x.a) + q(x.h) + (G.isRival(x.a, x.h) ? 1 : 0) - 1.1 * (pt[x.a] + pt[x.h]) - 30 * ((pt[x.a] > 5) + (pt[x.h] > 5));
+  run('INT', (x, w) => (x.h === 'JAX' && w > 4 && w < 8 ? 9 : S.T[x.h].conf === nine ? 4 : 0) - 12 * (it[x.a] + it[x.h]) - (G.isRival(x.a, x.h) ? 3 : 0));
+  run('TNF', (x, w) => thx(x, w) - 5 * (tn[x.a] + tn[x.h]) - 20 * ((tn[x.a] > 1) + (tn[x.h] > 1)) - (it[x.a] + it[x.h] && [x.a, x.h].some(t => (wk(t, w - 1) || {}).s === 'INT') ? 30 : 0) + big(x) * .4);
+  run('SNF', (x, w) => thx(x, w) + big(x) * 1.3); run('MNF', (x, w) => thx(x, w) + big(x) - ([x.a, x.h].some(t => (wk(t, w + 1) || {}).s === 'TNF') ? 60 : 0));
+};
 G.makeSchedule = () => {
   if (S.year === START) { S.sched = DATA.league.schedule.map(g => ({ w: g[0], a: g[1], h: g[2], s: g[3] || '' })); return; }
-  const div0 = {}, div1 = {}; const pl = (get, out) => { for (const c of ['AFC', 'NFC']) for (const d of ['East', 'North', 'South', 'West']) out[c + d] = Object.keys(S.T).filter(t => S.T[t].conf === c && S.T[t].div === d).sort(get); };
-  const L = DATA.league.teams; pl((a, b) => (L[b].w25 + (L[b].t25 || 0) / 2) - (L[a].w25 + (L[a].t25 || 0) / 2), div0); pl((a, b) => S.T[a].pl - S.T[b].pl, div1);
-  const D = ['East', 'North', 'South', 'West'], perm = a => a.length < 2 ? [a] : a.flatMap((x, i) => perm([...a.slice(0, i), ...a.slice(i + 1)]).map(r => [x, ...r])); const P = perm(D);
-  const owner = {}; for (const k in div0) for (const t of div0[k]) owner[t] = k; const meet = {}; // division pairings in template
-  const cnt = {}; for (const g of DATA.league.schedule) { const a = owner[g[1]], b = owner[g[2]]; if (a !== b) { const k = [a, b].sort().join('|'); cnt[k] = (cnt[k] || 0) + 1; } } const pairs = Object.keys(cnt).filter(k => cnt[k] >= 14);
-  let best = null, bs = 1e9; for (let i = 0; i < 80; i++) { const pa = G.pick(P), pn = G.pick(P), m = k => (k.slice(0, 3)) + (k[0] === 'A' ? pa : pn)[D.indexOf(k.slice(3))]; let s = G.r(); for (const k of pairs) { const n = k.split('|').map(m).sort().join('|'); const ago = S.divHist[n]; if (ago) s += 10 / (S.year - ago); } if (s < bs) { bs = s; best = { m, ps: pairs.map(k => k.split('|').map(m).sort().join('|')) }; } }
-  for (const k of best.ps) S.divHist[k] = S.year; const map = {}; for (const k in div0) div0[k].forEach((t, i) => { map[t] = div1[best.m(k)][i]; });
-  const flip = S.year % 2 === 1; S.sched = DATA.league.schedule.map(g => { const a = map[g[1]], h = map[g[2]]; return flip ? { w: g[0], a: h, h: a, s: g[3] || '' } : { w: g[0], a, h, s: g[3] || '' }; });
+  const ms = G.matchups(S.year); let best = null; for (let i = 0; i < 6; i++) { const c = G.calendar(ms); if (c && (!best || c.tot < best.tot)) best = c; if (best && best.tot < 150) break; }
+  const o = { TNF: 0, INT: 1, '': 2, SNF: 3, MNF: 4 }; G.slots(best.g, S.year); S.sched = best.g.sort((a, b) => a.w - b.w || o[a.s] - o[b.s]);
 };
 G.gameOf = (t, w = S.week) => S.sched.find(g => g.w === w && (g.a === t || g.h === t));
 G.isRival = (a, b) => (S.T[a].rivals || []).includes(b) || (S.T[a].conf === S.T[b].conf && S.T[a].div === S.T[b].div);
