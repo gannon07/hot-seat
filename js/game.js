@@ -133,10 +133,10 @@ function otCheck(g) { // called after a possession ends in overtime
 }
 const isUser = (g, side) => g.usr && g.watch && g.pos && (side === 'o' ? g.pos === g.usr : g.pos !== g.usr);
 
-// How often real coaches go for two, by lead or deficit right after the touchdown (2021 to 2026). Anything not listed is a kick.
+// How often real coaches go for two, by lead or deficit right after the touchdown (2021 to 2026, leaning on 2024 and later where coaches have changed, like down 8 early in the fourth). Anything not listed is a kick.
 const TWO = { q2: { '-5': .11, '-2': .38, 1: .36, 5: .19 }, q3: { '-18': .78, '-12': .13, '-11': .12, '-10': .7, '-9': .22, '-8': .11, '-5': .6, '-2': .92, 1: .64, 4: .1, 5: .55, 12: .21, 19: .36 },
-  q4: { '-19': .22, '-18': .9, '-16': .55, '-13': .88, '-12': .31, '-10': 1, '-9': .44, '-8': .25, '-5': 1, '-2': .95, 1: .94, 4: .36, 5: 1, 7: .13, 12: .86, 15: .29, 19: .29, 26: .17 },
-  end: { '-25': .18, '-19': .5, '-18': .68, '-17': .64, '-16': .78, '-15': .14, '-13': .85, '-12': .7, '-11': .18, '-10': 1, '-9': .35, '-8': .56, '-5': 1, '-2': 1, '-1': .19, 1: 1, 4: .64, 5: 1, 7: .1, 10: .12, 12: .78, 15: .25, 19: .22 } };
+  q4: { '-19': .22, '-18': .9, '-16': .55, '-13': .88, '-12': .31, '-10': 1, '-9': .44, '-8': .4, '-5': 1, '-2': .95, 1: .94, 4: .36, 5: 1, 7: .13, 12: .86, 15: .29, 19: .29, 26: .17 },
+  end: { '-25': .18, '-19': .5, '-18': .68, '-17': .64, '-16': .78, '-15': .14, '-13': .85, '-12': .7, '-11': .18, '-10': 1, '-9': .35, '-8': .56, '-5': 1, '-2': 1, '-1': .12, 1: 1, 4: .64, 5: 1, 7: .1, 12: .78, 15: .25, 19: .22 } };
 const twoP = (g, d) => (g.q === 2 ? TWO.q2 : g.q === 3 ? TWO.q3 : g.q === 4 ? (g.clk > 420 ? TWO.q4 : TWO.end) : g.q >= 5 ? { '-2': 1, '-1': .19 } : {})[d] || 0;
 function pat(g) {
   const t = g.pos, d = lead(g, t), p2 = twoP(g, d); if (g.q >= 5 && g.otp >= 1 && d > 0) { g.pend = null; return finish(g); }
