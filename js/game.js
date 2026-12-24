@@ -34,7 +34,7 @@ const sa = (p, k, v = 1) => { if (!p || p.ghost) return; p.gs = p.gs || {}; p.gs
 
 const dayUnits = (g, t) => { G._gd = g.gd[t]; try { return G.units(t); } finally { G._gd = null; } };
 G.newGame = (away, home, o = {}) => {
-  const g = { away, home, wk: S.week, pl: !!o.playoff, q: 1, clk: 900, sc: { [away]: 0, [home]: 0 }, to: { [away]: 3, [home]: 3 }, qs: { [away]: [0, 0, 0, 0, 0], [home]: [0, 0, 0, 0, 0] }, dn: 0, dist: 10, yl: 30, pos: null, log: [], n: 0, over: false, usr: o.user || null, watch: !!o.watch, ts: {}, drives: [], mom: 0, hurt: [], dec: 0, neutral: !!o.neutral };
+  const g = { away, home, wk: S.week, pl: !!o.playoff, q: 1, clk: 900, sc: { [away]: 0, [home]: 0 }, to: { [away]: 3, [home]: 3 }, qs: { [away]: [0, 0, 0, 0, 0], [home]: [0, 0, 0, 0, 0] }, dn: 0, dist: 10, yl: 30, pos: null, log: [], n: 0, over: false, usr: o.user || null, watch: !!o.watch, ts: {}, drives: [], mom: 0, hurt: [], dec: 0, neutral: !!o.neutral }; g.site = g.pl || !S.sched ? null : G.site(S.sched.find(z => z.w === S.week && z.a === away && z.h === home)); if (g.site) g.neutral = true;
   const HU = S.U; g.S = {}; g.gd = { [away]: G.dayList(away), [home]: G.dayList(home) };
   for (const t of [away, home]) {
     const T = S.T[t], u = dayUnits(g, t), me = t === HU.team, st = S.C[T.hc], oc = S.C[T.oc], dc = S.C[T.dc]; const A = me ? HU.at : null, role = me ? HU.role : null;
@@ -47,7 +47,7 @@ G.newGame = (away, home, o = {}) => {
     g.ts[t] = { ply: 0, yds: 0, py: 0, ry: 0, ra: 0, pa: 0, pc: 0, fd: 0, td3: 0, at3: 0, to: 0, sk: 0, pen: 0, peny: 0, top: 0 };
     for (const p of G.ros(t)) p.gs = null; for (const p of G.pss(t)) p.gs = null;
   }
-  const h = S.T[home]; g.cold = !g.neutral && h.roof === 'open' && (S.week >= 12 || g.pl) && G.r() < (h.cold || 0) * .27 ? (G.r() < .45 ? 'snow' : 'cold and windy') : ''; if (!g.cold && h.roof === 'open' && G.r() < .09) g.cold = 'rain';
+  const h = S.T[home], open = g.site ? g.site.open : h.roof === 'open'; g.cold = !g.neutral && h.roof === 'open' && (S.week >= 12 || g.pl) && G.r() < (h.cold || 0) * .27 ? (G.r() < .45 ? 'snow' : 'cold and windy') : ''; if (!g.cold && open && G.r() < .09) g.cold = 'rain';
   for (const t of [away, home]) { const op = t === away ? home : away; const us = t === HU.team, sp = S.seenPlan; const pl = op === HU.team && sp && sp.o === t && sp.w === S.week && sp.y === S.year && G.r() < G.filmAcc() ? sp : G.aiPlan(t, g.S[t].u, g.S[op].u); g.S[t].off = us && HU.role !== 'dc' && HU.plan ? HU.plan.off : pl.off; g.S[t].def = us && HU.role !== 'oc' && HU.plan ? HU.plan.def : pl.def; }
   for (const t of [away, home]) { const a = g.S[t], b = g.S[t === away ? home : away]; a.bo += 1.7 + G.fit[a.off](a.u, b.u); a.bd += G.fit[a.def](a.u, b.u); }
   g.rec = G.r() < .5 ? away : home; g.open = g.rec; g.pend = 'kick';
