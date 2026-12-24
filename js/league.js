@@ -343,7 +343,8 @@ G.makeClass = () => {
 };
 G.combine = p => { const w = p.wt, sp = p.sk[PHYS[p.pos][0]] || 65, base = { QB: 4.78, RB: 4.52, WR: 4.48, TE: 4.68, OT: 5.18, OG: 5.22, C: 5.2, EDGE: 4.7, DT: 5.05, LB: 4.64, CB: 4.46, S: 4.52, K: 4.9, P: 4.9 }[p.pos]; return { f: (base - (sp - 66) * .0105 + G.nrm(0, .03)).toFixed(2), v: Math.round((34 + (sp - 66) * .22 + G.nrm(0, 2)) * 2) / 2, b: Math.max(6, Math.round(({ OT: 24, OG: 26, C: 26, DT: 26, EDGE: 22, LB: 20, TE: 19, RB: 18 }[p.pos] || 13) + G.nrm(0, 4))) }; };
 G.view = p => {                                                  // what your scouts think: [now lo, hi], [ceiling lo, hi]
-  const ev = S.U.at.eval + (S.U.m.scout || 0) * .4, w = Math.max(1, (7.5 - (ev - 50) * .06) * [1, .62, .34, .12][p.sc || 0]), e = [1, .6, .3, .08][p.sc || 0] * (1 - (ev - 50) * .006), a = p.ovr + p.err[0] * e, b = p.pot + p.err[1] * e; return [[Math.round(a - w * .6), Math.round(a + w * .6)], [Math.max(Math.round(a), Math.round(b - w)), Math.max(Math.round(a) + 2, Math.min(99, Math.round(b + w)))]];
+  const ev = S.U.at.eval + (S.U.m.scout || 0) * .4, w = Math.max(1, (7.5 - (ev - 50) * .06) * [1, .62, .34, .12][p.sc || 0]), e = [1, .6, .3, .08][p.sc || 0] * (1 - (ev - 50) * .006), a = p.ovr + p.err[0] * e, b = p.pot + p.err[1] * e; const nl = Math.round(a - w * .6), nh = Math.round(a + w * .6), ch = Math.max(nh + Math.max(2, Math.round(w * .6)), Math.min(99, Math.round(b + w))), cl = Math.max(Math.round(a), Math.min(Math.round(b - w), ch - Math.round(w * 1.2)));
+  return [[nl, nh], [Math.min(cl, 98), Math.min(99, ch)]];        // a low read on his ceiling still tops out above what he might already be, and stays as unsure as the rest
 };
 G.gradeV = p => { const v = G.view(p); return avg(v[1]) * .72 + avg(v[0]) * .28; };
 G.setOrder = () => {                                             // pick numbers: worst first, playoff teams by exit

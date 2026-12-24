@@ -91,3 +91,6 @@ main{padding:0 16px 130px}.g2,.g3{grid-template-columns:minmax(0,1fr)}.scene,dia
 @media(max-width:700px){.sb{--fs:1}}
 @media(max-width:350px){.sb .nm b{display:none}}
 .ngr{margin-top:14px;padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--card)}.ngr .btn{white-space:normal;text-align:left}
+.scroll.fit{overflow:visible}.scroll thead th{background:var(--card);z-index:3;position:relative}.scroll.fit thead th{position:sticky;top:var(--hh,0px);box-shadow:inset 0 -1px 0 var(--line)}
+.ph{display:none}.dba{justify-content:flex-end;flex-wrap:nowrap}
+@media(max-width:560px){.ph{display:inline}.dbt td,.dbt th{padding:8px 5px}.dbt td:first-child,.dbt th:first-child{padding-left:0}.dbt td:last-child{padding-right:0}.dba{flex-direction:column;align-items:stretch;gap:6px}.dba .btn{padding-left:8px;padding-right:8px}}
