@@ -23,8 +23,47 @@ G.isRival = (a, b) => (S.T[a].rivals || []).includes(b) || (S.T[a].conf === S.T[
 // ---------- standings ----------
 G.pct = T => { const g = T.w + T.l + T.t2; return g ? (T.w + T.t2 / 2) / g : 0; };
 G.cmp = (a, b) => { const A = S.T[a], B = S.T[b]; return G.pct(B) - G.pct(A) || (A.conf === B.conf && A.div === B.div ? (B.dw - B.dl) - (A.dw - A.dl) : 0) || (B.cw - B.cl) - (A.cw - A.cl) || (B.pf - B.pa) - (A.pf - A.pa) || (a < b ? -1 : 1); };
-G.divs = () => { const o = {}; for (const c of ['AFC', 'NFC']) for (const d of ['East', 'North', 'South', 'West']) o[c + ' ' + d] = Object.keys(S.T).filter(t => S.T[t].conf === c && S.T[t].div === d).sort(G.cmp); return o; };
-G.seeds = c => { const D = G.divs(), w = Object.keys(D).filter(k => k.startsWith(c)).map(k => D[k][0]).sort(G.cmp), r = Object.keys(S.T).filter(t => S.T[t].conf === c && !w.includes(t)).sort(G.cmp); return w.concat(r.slice(0, 3)); };
+// NFL tiebreakers. Division: head to head, division record, common games, conference record, strength of victory, strength of schedule, points.
+// Wild card: best team from each division first, then head to head (a sweep when three or more), conference record, common games (at least four), then the same.
+G.tbl = (extra = []) => {
+  const o = {}; for (const t in S.T) o[t] = { g: [], w: 0, n: 0, d: 0 }; const add = (a, h, as, hs) => { const r = as > hs ? 1 : as < hs ? 0 : .5; o[a].g.push([h, r]); o[h].g.push([a, 1 - r]); o[a].w += r; o[h].w += 1 - r; o[a].n++; o[h].n++; o[a].d += as - hs; o[h].d += hs - as; };
+  for (const g of S.sched) if (g.done) add(g.a, g.h, g.as, g.hs); for (const [g, r] of extra) add(g.a, g.h, r, 1 - r); return o;
+};
+const pctOf = l => l.length ? sum(l, x => x[1]) / l.length : 0;
+G.tieBest = (grp, div, B, amb) => {                              // the one team that wins this tie
+  if (!div) { const by = {}; for (const t of grp) { const k = S.T[t].conf + S.T[t].div; (by[k] = by[k] || []).push(t); } const ks = Object.values(by); if (ks.length === 1) return G.tieBest(grp, true, B, amb); if (ks.some(l => l.length > 1)) return G.tieBest(ks.map(l => l.length > 1 ? G.tieBest(l, true, B, amb) : l[0]), false, B, amb); }
+  if (grp.length === 1) return grp[0]; const same = (t, f) => pctOf(B[t].g.filter(x => f(S.T[x[0]], x[0]))), P = t => B[t].n ? B[t].w / B[t].n : 0;
+  const h2h = () => { if (div || grp.length === 2) { const v = grp.map(t => B[t].g.filter(x => grp.includes(x[0]))); return v.every(l => l.length) ? v.map(pctOf) : null; } const v = grp.map(t => { const l = B[t].g.filter(x => grp.includes(x[0])), all = grp.every(o => o === t || l.some(x => x[0] === o)); return all && l.every(x => x[1] === 1) ? 1 : all && l.every(x => x[1] === 0) ? -1 : 0; }); return v.includes(1) || v.includes(-1) ? v : null; };
+  const common = min => { const c = [...new Set(B[grp[0]].g.map(x => x[0]))].filter(o => grp.every(t => B[t].g.some(x => x[0] === o))); const v = grp.map(t => B[t].g.filter(x => c.includes(x[0]))); return v.every(l => l.length >= min) ? v.map(pctOf) : null; };
+  const conf = () => grp.map(t => same(t, T => T.conf === S.T[t].conf)), dv = () => grp.map(t => same(t, T => T.conf === S.T[t].conf && T.div === S.T[t].div)), sov = () => grp.map(t => { const l = B[t].g.filter(x => x[1] === 1); return l.length ? sum(l, x => P(x[0])) / l.length : 0; }), sos = () => grp.map(t => B[t].g.length ? sum(B[t].g, x => P(x[0])) / B[t].g.length : 0);
+  const steps = div ? [h2h, dv, () => common(1), conf, sov, sos, () => grp.map(t => B[t].d)] : [h2h, conf, () => common(4), sov, sos, () => grp.map(t => B[t].d)], soft = steps.length - 3;
+  for (let k = 0; k < steps.length; k++) { if (k === soft && amb) amb.push(grp); const v = steps[k](); if (!v) continue; const m = Math.max(...v), top = grp.filter((t, i) => v[i] > m - 1e-9); if (top.length < grp.length) return top.length === 1 ? top[0] : G.tieBest(top, div, B, amb); }
+  return grp.slice().sort()[0];
+};
+G.rank = (l, div, B = G.tbl(), amb) => { const P = t => B[t].n ? B[t].w / B[t].n : 0, rest = l.slice(), out = []; while (rest.length) { const m = Math.max(...rest.map(P)), g = rest.filter(t => P(t) > m - 1e-9), b = g.length > 1 ? G.tieBest(g, div, B, amb) : g[0]; out.push(b); rest.splice(rest.indexOf(b), 1); } return out; };
+G.divs = B => { const o = {}; B = B || G.tbl(); for (const c of ['AFC', 'NFC']) for (const d of ['East', 'North', 'South', 'West']) o[c + ' ' + d] = G.rank(Object.keys(S.T).filter(t => S.T[t].conf === c && S.T[t].div === d), true, B); return o; };
+G.confRank = (c, B = G.tbl(), amb) => { const w = [], r = []; for (const d of ['East', 'North', 'South', 'West']) { const l = G.rank(Object.keys(S.T).filter(t => S.T[t].conf === c && S.T[t].div === d), true, B, amb); w.push(l[0]); r.push(...l.slice(1)); } return G.rank(w, false, B, amb).concat(G.rank(r, false, B, amb)); };
+G.seeds = c => G.confRank(c).slice(0, 7);
+// ---------- clinched and eliminated ----------
+// z top seed, y division, x playoff spot, e eliminated. Only given when no combination of the games left can change it.
+G.clinch = () => {
+  const left = S.sched.filter(g => !g.done), key = S.year + '|' + left.length + '|' + S.phase; if (G._cl && G._cl.k === key && G._cl.s === S.sched) return G._cl.o; const o = {}, off = ['pre', 'fa', 'scout', 'draft', 'camp'].includes(S.phase); if (!off) for (const c of ['AFC', 'NFC']) {
+    const ts = Object.keys(S.T).filter(t => S.T[t].conf === c), gl = left.filter(g => ts.includes(g.a) || ts.includes(g.h)), cnt = {}; for (const t of ts) cnt[t] = gl.filter(g => g.a === t || g.h === t).length;
+    const B = G.tbl(), lo = {}, hi = {}, D = {}; for (const t of ts) { lo[t] = B[t].w; hi[t] = B[t].w + cnt[t]; (D[S.T[t].div] = D[S.T[t].div] || []).push(t); }
+    const h2h = (a, b) => !gl.some(g => g.a === a && g.h === b || g.a === b && g.h === a) && B[a].g.some(x => x[0] === b) && pctOf(B[a].g.filter(x => x[0] === b)) > .5, over = (a, l) => { const c = l.filter(b => b !== a && hi[b] >= lo[a]); return !c.length || c.length === 1 && hi[c[0]] === lo[a] && h2h(a, c[0]); };   // a finishes ahead of everyone in l: more wins, or one possible tie already won head to head
+    const spots = (a, f) => sum(Object.values(D), l => Math.max(0, l.filter(b => b !== a && f(b)).length - 1));
+    for (const a of ts) { const mine = D[S.T[a].div], dv = over(a, mine); o[a] = dv && over(a, ts) ? 'z' : dv ? 'y' : spots(a, b => hi[b] >= lo[a]) <= 2 ? 'x' : mine.some(b => lo[b] > hi[a]) && spots(a, b => lo[b] > hi[a]) >= 3 ? 'e' : ''; }
+    if (ts.every(t => cnt[t] <= 1)) {                               // one game or fewer each: try every combination
+      const see = {}; for (const t of ts) see[t] = [99, -1]; for (let m = 0; m < 1 << gl.length; m++) {
+        const amb = [], l = G.confRank(c, G.tbl(gl.map((g, i) => [g, m >> i & 1])), gl.length ? amb : null), at = {}; l.forEach((t, i) => { at[t] = [i, i]; });
+        for (const g of amb) { const p = g.map(t => l.indexOf(t)), a = Math.min(...p), b = Math.max(...p); for (const t of g) { at[t][0] = Math.min(at[t][0], a); at[t][1] = Math.max(at[t][1], b); } }       // a tie that comes down to strength of schedule or points could still go either way
+        for (const t of ts) { see[t][0] = Math.min(see[t][0], at[t][0]); see[t][1] = Math.max(see[t][1], at[t][1]); } }
+      for (const t of ts) { const [a, b] = see[t], v = b === 0 ? 'z' : b <= 3 ? 'y' : b <= 6 ? 'x' : a >= 7 ? 'e' : '', r = { '': 0, e: 0, x: 1, y: 2, z: 3 }; if (!o[t] || r[v] > r[o[t]]) o[t] = v || o[t]; }
+    }
+  }
+  G._cl = { k: key, s: S.sched, o }; return o;
+};
+G.clNews = was => { const now = G.clinch(), r = { '': 0, e: 0, x: 1, y: 2, z: 3 }; for (const t in now) { const a = now[t], b = was[t] || ''; if (a === b || !a) continue; if (a === 'e') { if (t === G.ut()) G.news(`The ${S.T[t].nick} are out of the playoff race.`, 'Your team', 1); } else if (r[a] > r[b]) G.news(`The ${S.T[t].nick} clinch ${a === 'z' ? `the ${S.T[t].conf} top seed and a bye` : a === 'y' ? `the ${S.T[t].conf} ${S.T[t].div}` : 'a playoff spot'}.`, 'Playoff race', t === G.ut() ? 1 : 0); } };
 G.powerUpdate = () => { S.pw = {}; const l = Object.keys(S.T).map(t => { const T = S.T[t], g = T.w + T.l + T.t2, x = G.str(t); return { t, v: x.ovr + (g ? (T.pf - T.pa) / g * .22 * Math.min(1, g / 9) : 0) }; }).sort((a, b) => b.v - a.v); l.forEach((x, i) => { S.pw[x.t] = i + 1; S.T[x.t].pv = x.v; }); return l; };
 
 // ---------- pick and player trade value (1.01 = 1000 points) ----------
