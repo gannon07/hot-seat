@@ -1,8 +1,8 @@
 // League running: schedule, standings, AI front offices, trades, free agency, draft, development, coaches, awards.
 G.capY = () => ['end', 'staff', 'resign'].includes(S.phase) ? S.year + 1 : S.year;     // the cap year decisions hit
 G.draftY = () => ['fa', 'scout', 'draft'].includes(S.phase) ? S.year : S.year + 1;       // next draft to happen
-G.deadline = 9;
-G.canTrade = () => S.phase === 'pre' || S.phase === 'week' && S.week <= G.deadline || ['resign', 'fa', 'scout', 'draft', 'camp'].includes(S.phase);
+G.deadline = 9;                                                 // the Tuesday after this week's games, so the window is still open until you play the next one
+G.canTrade = () => S.phase === 'pre' || S.phase === 'week' && S.week <= G.deadline + 1 || ['resign', 'fa', 'scout', 'draft', 'camp'].includes(S.phase);
 
 // ---------- schedule ----------
 // Future seasons reuse the shape of the real 2026 schedule: teams are mapped by division and last year's place.

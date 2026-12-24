@@ -1203,7 +1203,7 @@ EVENTS.push(
      o(3,"It is honest and it lands like a cold plate. A few pack early, in spirit.",{morale:-5,culture:2,rep:2,clr:'said_no_trade'}),
      o(1,"Two veterans on short deals thank you and ask where the good weather is.",{morale:-2,culture:2,rep:2,clr:'said_no_trade'})),
    C('Tell them nobody is moving',
-     o(3,"The room settles, and prepares like it. You had better mean it.",{morale:5,prepO:1,prepD:1,rep:-2,next:{id:'deadline_aftermath',in:2}})),
+     o(3,"The room settles, and prepares like it. You had better mean it.",{morale:5,prepO:1,prepD:1,rep:-2,next:{id:'deadline_aftermath',in:4}})),
    C('Say nothing at all',
      o(3,"The players fill in the blanks using their phones.",{morale:-3,prepO:-2,prepD:-2,xp:{neg:1}}))
   ]},
