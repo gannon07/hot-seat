@@ -200,10 +200,23 @@ function fourthDo(g, call) {
     endDrive(g, ok ? 'Field goal' : 'Missed FG'); if (otCheck(g)) { const z = finish(g); z.txt = e.txt + ' ' + z.txt; return z; }
     if (ok) { g.rec = op; g.pend = 'kick'; } else newDrive(g, op, Math.max(20, 100 - g.yl + 7)); return e;
   }
-  const y = clamp(Math.round(G.nrm(46.5 + (o.u.pn - 76) * .16, 7)), 22, 70), ret = Math.max(0, Math.round(G.nrm(4, 5))); let land = g.yl + y; const from = spot(g); runoff(g, 12); sa(o.u.pu, 'pn'); sa(o.u.pu, 'pyd', Math.min(y, 100 - g.yl));
-  endDrive(g, 'Punt'); if (otCheck(g)) return finish(g);
-  if (G.r() < .005) { score(g, op, 6); g.pos = op; g.pend = 'pat'; const w = G.pick(g.S[op].u.wrs); sa(w, 'rtd'); return say(g, `${last(w)} fields the punt, finds the edge and is gone. Touchdown!`, { big: 'td', t: op }); }
-  const nl = land >= 100 ? 20 : clamp(100 - land + ret, 1, 60); newDrive(g, op, land >= 93 && land < 100 && G.r() < .5 ? G.ri(3, 10) : nl); return say(g, `Punt from the ${from}. ${S.T[op].nick} take over at the ${spot(g)}.`, { kind: 'punt' });
+  return punt(g);
+}
+// Punts by field position, from NFL play-by-play 2023 to 2026: [own yard line up to, gross when it stays in play, spread, touchback, fair catch, returned]. The rest are downed or go out of bounds.
+const PUNT = [[20, 50.4, 8, 0, .19, .66], [30, 50, 8, .02, .21, .65], [40, 48.4, 8, .07, .25, .54], [45, 44.1, 7, .14, .36, .33], [50, 41, 6.5, .16, .43, .22], [55, 36.8, 6, .16, .45, .13], [99, 32.7, 6, .21, .36, .08]];
+function punt(g) {
+  const t = g.pos, o = g.S[t], op = opp(g, t), from = spot(g), D = 100 - g.yl, z = PUNT.find(x => g.yl <= x[0]), sk = o.u.pn - 76, pu = o.u.pu, rt = G.pick(g.S[op].u.wrs), nick = S.T[op].nick; sa(pu, 'pn');
+  const end = (yl, team = op) => { newDrive(g, team, clamp(yl, 1, 99)); return spot(g); }, done = () => { endDrive(g, 'Punt'); return otCheck(g); };
+  if (G.r() < .004) { runoff(g, 6); if (done()) return finish(g); const at = end(100 - g.yl + G.ri(5, 14)); return say(g, `Blocked! ${nick} get to ${last(pu)}'s punt and take over at the ${at}.`, { kind: 'punt', big: 'int', t: op }); }
+  if (G.r() < clamp(z[3] * (1 - sk * .025), 0, .5)) { runoff(g, 7); sa(pu, 'pyd', D); if (done()) return finish(g); end(20); return say(g, `${last(pu)} punts from the ${from} into the end zone. Touchback.`, { kind: 'punt' }); }
+  let L = Math.round(D - G.nrm(z[1] + sk * .16 - (g.cold ? 1.5 : 0), z[2])); if (L < 1) L = G.ri(1, 7); L = Math.min(L, D - 15); const gross = D - L; sa(pu, 'pyd', gross);
+  const pr = z[5] / (1 - z[3]) * (L < 10 ? .3 : 1), pf = z[4] / (1 - z[3]), x = G.r(), hd = `${last(pu)} punts ${gross} yards from the ${from}.`;
+  if (x < pr) {
+    if (G.r() < .01) { runoff(g, 13); endDrive(g, 'Punt'); if (otCheck(g)) return finish(g); score(g, op, 6); g.pos = op; g.pend = 'pat'; sa(rt, 'rtd'); return say(g, `${hd} ${last(rt)} fields it, finds the edge and is gone. Touchdown!`, { big: 'td', t: op }); }
+    if (G.r() < .022) { runoff(g, 9); if (done()) return finish(g); const at = end(100 - L, t); return say(g, `${hd} ${last(rt)} drops it, and ${S.T[t].nick} recover at the ${at}!`, { kind: 'punt', big: 'int' }); }
+    const ret = Math.min(99 - L, Math.round(-Math.log(1 - G.r()) * 10.2)); runoff(g, 12); if (L + ret < 20) sa(pu, 'p20'); if (done()) return finish(g); const at = end(L + ret); return say(g, `${hd} ${ret > 0 ? `${last(rt)} brings it back ${ret} to the ${at}.` : `${last(rt)} is dropped right there at the ${at}.`}`, { kind: 'punt', big: ret >= 30 ? 'big' : '' });
+  }
+  runoff(g, 8); if (L < 20) sa(pu, 'p20'); if (done()) return finish(g); const at = end(L); return say(g, `${hd} ${x < pr + pf ? `Fair catch at the ${at}.` : G.r() < .6 ? `Downed at the ${at}.` : `Out of bounds at the ${at}.`}`, { kind: 'punt', big: L <= 5 ? 'good' : '' });
 }
 function decide(g, k, auto) {
   const w = g.wait; if (!w) return null; g.wait = null; const u = g.usr, s = g.S[u];
@@ -320,5 +333,5 @@ G.top = (g, t) => { // box-score leaders
 };
 G.statline = (s, pos) => {
   const a = []; if (s.pa) a.push(`${s.pc || 0}/${s.pa}, ${s.py || 0} yds, ${s.pt || 0} TD, ${s.pi || 0} INT`); if (s.ra && (pos !== 'QB' || (s.ry || 0) > 15)) a.push(`${s.ra} car, ${s.ry || 0} yds${s.rt ? ', ' + s.rt + ' TD' : ''}`); if (s.rc) a.push(`${s.rc} rec, ${s.rey || 0} yds${s.ret ? ', ' + s.ret + ' TD' : ''}`);
-  if (s.tk || s.sk || s.in) { const d = []; if (s.tk) d.push(s.tk + ' tkl'); if (s.sk) d.push(s.sk + ' sack' + (s.sk > 1 ? 's' : '')); if (s.in) d.push(s.in + ' INT'); if (s.ff) d.push(s.ff + ' FF'); if (s.pd) d.push(s.pd + ' PD'); a.push(d.join(', ')); } if (s.fga) a.push(`${s.fgm || 0}/${s.fga} FG`); if (s.pn) a.push(`${s.pn} punts, ${R1(s.pyd / s.pn)} avg`); if (!a.length && s.gs) a.push(s.gs + ' starts'); return a.join('; ');
+  if (s.tk || s.sk || s.in) { const d = []; if (s.tk) d.push(s.tk + ' tkl'); if (s.sk) d.push(s.sk + ' sack' + (s.sk > 1 ? 's' : '')); if (s.in) d.push(s.in + ' INT'); if (s.ff) d.push(s.ff + ' FF'); if (s.pd) d.push(s.pd + ' PD'); a.push(d.join(', ')); } if (s.fga) a.push(`${s.fgm || 0}/${s.fga} FG`); if (s.pn) a.push(`${s.pn} punts, ${R1(s.pyd / s.pn)} avg${s.p20 ? `, ${s.p20} inside the 20` : ''}`); if (!a.length && s.gs) a.push(s.gs + ' starts'); return a.join('; ');
 };
