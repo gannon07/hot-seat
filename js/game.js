@@ -133,13 +133,17 @@ function otCheck(g) { // called after a possession ends in overtime
 }
 const isUser = (g, side) => g.usr && g.watch && g.pos && (side === 'o' ? g.pos === g.usr : g.pos !== g.usr);
 
+// How often real coaches go for two, by lead or deficit right after the touchdown (2021 to 2026). Anything not listed is a kick.
+const TWO = { q2: { '-5': .11, '-2': .38, 1: .36, 5: .19 }, q3: { '-18': .78, '-12': .13, '-11': .12, '-10': .7, '-9': .22, '-8': .11, '-5': .6, '-2': .92, 1: .64, 4: .1, 5: .55, 12: .21, 19: .36 },
+  q4: { '-19': .22, '-18': .9, '-16': .55, '-13': .88, '-12': .31, '-10': 1, '-9': .44, '-8': .25, '-5': 1, '-2': .95, 1: .94, 4: .36, 5: 1, 7: .13, 12: .86, 15: .29, 19: .29, 26: .17 },
+  end: { '-25': .18, '-19': .5, '-18': .68, '-17': .64, '-16': .78, '-15': .14, '-13': .85, '-12': .7, '-11': .18, '-10': 1, '-9': .35, '-8': .56, '-5': 1, '-2': 1, '-1': .19, 1: 1, 4: .64, 5: 1, 7: .1, 10: .12, 12: .78, 15: .25, 19: .22 } };
+const twoP = (g, d) => (g.q === 2 ? TWO.q2 : g.q === 3 ? TWO.q3 : g.q === 4 ? (g.clk > 420 ? TWO.q4 : TWO.end) : g.q >= 5 ? { '-2': 1, '-1': .19 } : {})[d] || 0;
 function pat(g) {
-  const t = g.pos, d = lead(g, t), late = g.q >= 4; if (g.q >= 5 && g.otp >= 1 && d > 0) { g.pend = null; return finish(g); }
-  let two = late && [-2, -5, -10, 1, 5, -13, -8].includes(d) || g.q === 4 && d === -8;
-  if (isUser(g, 'o') && S.U.role === 'hc' && g.q >= 3 && [-13, -10, -9, -8, -5, -2, -1, 1, 4, 5, 11].includes(d) && g.ask2 !== g.n) {
-    g.ask2 = g.n; g.dec++; g.wait = { type: 'decision', kind: 'two', title: 'Kick or go for two?', text: `Touchdown. You ${d === 0 ? 'are tied' : d > 0 ? `lead by ${d}` : `trail by ${-d}`} with ${mmss(g.clk)} left in the ${g.q >= 5 ? 'overtime' : g.q === 3 ? 'third' : 'fourth'}.`, opts: [{ k: 'xp', l: 'Kick it', h: 'About 95% good' }, { k: 'two', l: 'Go for two', h: 'Roughly 48%, better with your best people' }], def: two ? 'two' : 'xp' }; return g.wait;
+  const t = g.pos, d = lead(g, t), p2 = twoP(g, d); if (g.q >= 5 && g.otp >= 1 && d > 0) { g.pend = null; return finish(g); }
+  if (isUser(g, 'o') && S.U.role === 'hc' && (p2 >= (g.q === 2 ? .3 : .15) || g.q >= 3 && [-9, -8, -1, 4].includes(d)) && g.ask2 !== g.n) {
+    g.ask2 = g.n; g.dec++; g.wait = { type: 'decision', kind: 'two', title: 'Kick or go for two?', text: `Touchdown. You ${d === 0 ? 'are tied' : d > 0 ? `lead by ${d}` : `trail by ${-d}`} with ${mmss(g.clk)} left in the ${g.q >= 5 ? 'overtime' : g.q === 2 ? 'second' : g.q === 3 ? 'third' : 'fourth'}.`, opts: [{ k: 'xp', l: 'Kick it', h: 'About 95% good' }, { k: 'two', l: 'Go for two', h: 'Roughly 48%, better with your best people' }], def: p2 >= .5 ? 'two' : 'xp' }; return g.wait;
   }
-  return patDo(g, two);
+  return patDo(g, G.r() < p2);
 }
 function patDo(g, two) {
   const t = g.pos, o = g.S[t], d = g.S[opp(g, t)]; let e;
