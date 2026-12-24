@@ -190,11 +190,11 @@ G.tagCost = (pos, y = S.year) => {
   const k = pos === 'OG' || pos === 'C' ? 'OT' : pos === 'P' ? 'K' : pos; const all = G.all().filter(p => (p.pos === k || (k === 'OT' && ['OG', 'C'].includes(p.pos))) && p.con && p.t !== 'FA');
   const top = all.map(p => p.con.apy).sort((a, b) => b - a).slice(0, 8); return Math.round(avg(top) * .84 / 10) * 10 || 5000;
 };
-// Build a veteran deal. shape: 'even' | 'back' | 'front'; bonus = signing bonus share of total; voids = void years added
+// Build a veteran deal. shape: 'flat' | 'even' (rises a little) | 'back' | 'front'; bonus = signing bonus share of total; voids = void years added
 G.makeCon = (p, yrs, apy, o = {}) => {
   const y0 = o.y0 || S.year, total = apy * yrs, gp = clamp(o.gtd ?? .45, 0, 1), voids = o.voids || 0;
   let bonus = Math.round(total * clamp(o.bonus ?? gp * .6, 0, .7)); const n = Math.min(5, yrs + voids), pr = Math.round(bonus / n);
-  const w = []; for (let i = 0; i < yrs; i++) w.push(o.shape === 'front' ? yrs - i * .55 : o.shape === 'back' ? 1 + i * .75 : 1 + i * .22);
+  const w = []; for (let i = 0; i < yrs; i++) w.push(o.shape === 'flat' ? 1 : o.shape === 'front' ? yrs - i * .55 : o.shape === 'back' ? 1 + i * .75 : 1 + i * .22);
   const cash = total - bonus, tw = sum(w), y = [];
   for (let i = 0; i < yrs; i++) y.push([y0 + i, Math.max(G.minSal(p.ex + i, y0 + i), Math.round(cash * w[i] / tw)), i < n ? pr : 0, 0, 0, 0]);
   for (let i = 0; i < voids && yrs + i < 5; i++) y.push([y0 + yrs + i, 0, pr, 0, 0, 1]);
@@ -202,7 +202,7 @@ G.makeCon = (p, yrs, apy, o = {}) => {
   return { s: y0, end: y0 + yrs - 1, apy: Math.round(apy), tp: 'vet', g: Math.round(total * gp), y };
 };
 G.extend = (p, con) => {                                        // new years appended after current deal, bonus spread from now
-  const cur = p.con; if (!cur || cur.end < con.s) { p.con = con; return; }
+  const cur = p.con; if (!cur || cur.end < S.year) { p.con = con; return; }   // an expiring deal still owes this season and any void years
   const keep = cur.y.filter(r => r[0] >= S.year && !r[5]), old = cur.y.filter(r => r[5]); const y = keep.map(r => r.slice());
   for (const r of con.y) { const e = y.find(q => q[0] === r[0]); if (e) { e[1] = Math.max(e[1], r[1]); e[2] += r[2]; e[4] = Math.max(e[4], r[4]); } else y.push(r.slice()); }
   for (const r of old) { const e = y.find(q => q[0] === r[0]); if (e) e[2] += r[2]; else y.push(r); }
