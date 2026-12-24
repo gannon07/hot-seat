@@ -99,3 +99,4 @@ main{padding:0 16px 130px}.g2,.g3{grid-template-columns:minmax(0,1fr)}.scene,dia
 .hero .btn:not(.p):not(.hg){background:transparent;color:var(--on1);border-color:color-mix(in srgb,var(--on1) 60%,transparent)}
 .dtr{min-height:50px;padding:8px 6px;gap:10px}.dtn{flex:none;width:28px}.dth{margin:14px 0 2px;color:var(--mut);font-size:calc(14px*var(--fs))}
 @media(max-width:900px){.hero .in>.btns{width:100%;flex-wrap:nowrap}.hero .in>.btns .btn{flex:1;min-width:0;width:auto}}
+.dlp{display:flex;gap:10px;align-items:center;padding:10px 14px}.tag.now{background:var(--ink);color:#fff}
