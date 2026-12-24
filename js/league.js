@@ -176,7 +176,7 @@ G.trade = (a, b, ga, gb, ai) => {
   const mv = (l, from, to) => { for (const x of l) { if (typeof x === 'string') { G.asset(x).t = to; continue; } const p = S.P[x], fr = G.paidP(p, y), at = G.paid(y); { const [da, db] = G.deadTr(p, y); G.addDead(from, y, da); G.addDead(from, y + 1, db); } if (S.year < y) G.addDead(from, S.year, G.hit(p, S.year)); if (p.con) { p.con.y = p.con.y.filter(r => r[0] < y ? false : !r[5]).map(r => { const k = r[0] === y ? 1 - fr : 1; return [r[0], Math.round(r[1] * k), 0, Math.round(r[3] * k), Math.round(r[4] * k), 0]; }); p.con.fr = at > 0 ? [y, at] : undefined; if (S.year < y) { p.con.y.unshift([S.year, 0, 0, 0, 0, 0]); } } const wasPS = p.ps; G.place(p, to); if (wasPS && !p.con) p.con = G.minCon(p); p.req = 0; p.hold = 0; p.mor = clamp(p.mor * .4 + 38, 0, 100); p.tru = 55; } };
   mv(ga, a, b); mv(gb, b, a); G.auto(a, a === uT); G.auto(b, b === uT); const big = [...ga, ...gb].some(x => typeof x === 'string' ? G.asset(x).r === 1 : S.P[x].ovr >= 84);
   G.news('Trade: ' + txt, 'Trade', big ? 1 : 0); if (rec) { rec.vi = sum(rec.got, z => z.v); rec.vo = sum(rec.gave, z => z.v); G.log('trade', null, uT, rec); }
-  for (const t of [a, b]) if (t !== uT || S.U.mode === 'coach') { G.fixRoster(t); if (G.space(t, y) < 0) { G.capFix(t, y, 0); G.fixRoster(t); } }
+  for (const t of [a, b]) if (t !== uT || S.U.mode === 'coach') { G.fixRoster(t); if ((G.ai(t) ? G.room(t, y) : G.space(t, y)) < 0) { G.capFix(t, y, 0); G.fixRoster(t); } }
 };
 // What would the AI team want added? Tries the user's picks first, then players.
 G.counter = (t, gets, gives, ut) => {
@@ -209,12 +209,22 @@ G.aiOffers = () => {                                             // incoming cal
 
 // ---------- AI roster and cap upkeep ----------
 G.ai = t => t !== G.ut() || S.U.mode === 'coach' || !!S.auto;
-G.capFix = (t, y, room = 0) => {
-  let n = 0, cuts = 0; const inS = S.phase === 'week' || S.phase === 'playoffs'; while (G.space(t, y) < room && n++ < 40) {
-    const l = G.ros(t); if (y === S.year) { const r = l.filter(p => p.con && p.con.rs !== S.year && p.ovr >= 76).sort((a, b) => G.restructure(b, 1, true) - G.restructure(a, 1, true))[0]; if (r && G.restructure(r, 1, true) > 1500 && G.age(r) < 32) { G.restructure(r, 1); continue; } }
-    const c = l.filter(p => p.con).map(p => { const h = G.hit(p, y), [d, d2] = G.dead(p, y); return { p, s: h - d, v: (h - d) - d2 * .6 - G.mv(p, y) * (p.ovr >= 80 ? 1.1 : .8) }; }).filter(x => x.s > 300 && !(x.p.pos === 'QB' && x.p.ovr > 78) && (x.p.ovr < 84 || n > 14)).sort((a, b) => b.v - a.v)[0]; if (!c || inS && ++cuts > 3) break; G.cut(c.p, false, true);
+// Cap room once every open spot up to 53 is filled at the minimum. This is what a front office really has to spend.
+G.room = (t, y = S.year) => { if (y > S.year) return G.space(t, y); const n = G.nAct(t), off = !['pre', 'week', 'playoffs', 'end'].includes(S.phase); return G.space(t, y) - (Math.max(0, 53 - n) + (off && n >= 53 ? 2 : 0)) * G.minSal(1, y); };
+// what an AI team lets itself spend: this year's room, held back if next year is already tight
+G.budget = (t, y = S.year) => Math.min(G.room(t, y), G.space(t, y + 1) - 12000);
+G.capFix = (t, y, want = 0) => {
+  let n = 0, cuts = 0; const inS = S.phase === 'week' || S.phase === 'playoffs', ms = G.minSal(1, y), T = S.T[t], mine = t === G.ut() && !G.ai(t), done = () => (mine ? G.space(t, y) : G.room(t, y)) >= want;
+  while (!done() && n++ < 40) {
+    const l = G.ros(t), tight = G.space(t, S.year + 1) < 20000;
+    // move salary into bonus, a few times a year at most, and only while next year can carry it
+    if (y === S.year && l.filter(p => p.con && p.con.rs === S.year).length < (tight ? 1 : 4)) { const r = l.filter(p => p.con && p.con.rs !== S.year && p.ovr >= 76 && G.age(p) < 32).sort((a, b) => G.restructure(b, 1, true) - G.restructure(a, 1, true))[0]; if (r && G.restructure(r, 1, true) > 1500) { G.restructure(r, 1); continue; } }
+    const k = G.nAct(t) <= 53 ? ms : 0, c = l.filter(p => p.con).map(p => { const h = G.hit(p, y), [d, d2] = G.dead(p, y), s = h - d - k; return { p, s, d2, v: s - d2 * .8 - G.mv(p, y) * (p.ovr >= 80 ? 1.1 : .8) }; }).filter(x => x.s > 300 && x.d2 < x.s * 1.5 && !(x.p.pos === 'QB' && x.p.ovr > 78) && (x.p.ovr < 84 || n > 14)).sort((a, b) => b.v - a.v)[0]; if (!c || inS && ++cuts > 3) break; G.cut(c.p, false, true);
   }
-  const o = room - G.space(t, y), D = S.T[t].dead; if (o > 0 && G.ai(t) && D[y] > 0) { const m = Math.min(o, D[y]); D[y] -= m; D[y + 1] = (D[y + 1] || 0) + Math.round(m); }   // AI teams push the rest into next year
+  // Still short: veterans take pay cuts to stay, which is how real teams close the last gap. Never under the minimum, never a rookie deal or guaranteed money.
+  if (!mine && y === S.year && !done()) for (const p of G.ros(t).filter(p => p.con && p.con.tp !== 'rookie').sort((a, b) => (G.row(b, y) || [0, 0])[1] - (G.row(a, y) || [0, 0])[1])) { const r = G.row(p, y); if (!r) continue; const cut = Math.min(want - G.room(t, y), Math.max(0, Math.round((r[1] - Math.max(G.minSal(p.ex, y), r[4])) * .5) * (1 - G.paidP(p, y)))); if (cut > 100) { r[1] -= Math.round(cut); p.mor = clamp(p.mor - 4, 0, 100); } if (done()) break; }
+  // Out of moves: spread what is left of the dead money over the next three years, standing in for the reworked extensions a real team would sign.
+  const D = T.dead, o = Math.min(want - G.room(t, y), D[y] || 0); if (!mine && y === S.year && o > 0) { D[y] -= Math.round(o); for (let i = 1; i < 4; i++) D[y + i] = (D[y + i] || 0) + Math.round(o / 3); }
 };
 // a released player with under four years goes to waivers: bad teams that could use him get first call
 G.waive = (p, from) => {
@@ -272,7 +282,7 @@ G.moreUDFA = () => { for (let i = 0; i < UDFA; i++) { const pos = G.wpick(POS, x
 // free agents who would really play for the minimum (and were not just cut by this team)
 G.cheap = (pos, t) => G.fap(pos).filter(p => p.ovr < 77 && G.ask(p, t).apy < G.minSal(p.ex) * 1.9 && !(p.cb && p.cb[0] === t && p.cb[1] === S.year));
 // better free agents left over: teams with need and money sign them at their price
-G.aiSignings = () => { const l = G.fap().filter(p => p.ovr >= 73).slice(0, 30); for (const p of l) { const ts = Object.keys(S.T).filter(t => G.ai(t) && !(p.cb && p.cb[0] === t && p.cb[1] === S.year)).map(t => { const q = G.ros(t).filter(z => z.pos === p.pos).sort((a, b) => b.ovr - a.ovr), s = q[STARTERS[p.pos] - 1]; return { t, up: p.ovr - (s ? s.ovr : 58), sp: G.space(t) }; }).filter(x => x.up > -1 && x.sp > 0).sort((a, b) => b.up - a.up); for (const x of ts.slice(0, 4)) { const a = G.ask(p, x.t), c = G.makeCon(p, 1, a.apy, { gtd: .3, bonus: .1 }); if (c.y[0][1] + c.y[0][2] > x.sp || G.r() > .7) continue; G.sign(p, x.t, c); if (p.ovr >= 80) G.news(`${G.full(x.t)} sign ${p.pos} ${p.n} for one year, ${G.money(a.apy)}.`, 'Signing'); G.fixRoster(x.t); break; } } };
+G.aiSignings = () => { const l = G.fap().filter(p => p.ovr >= 73).slice(0, 30); for (const p of l) { const ts = Object.keys(S.T).filter(t => G.ai(t) && !(p.cb && p.cb[0] === t && p.cb[1] === S.year)).map(t => { const q = G.ros(t).filter(z => z.pos === p.pos).sort((a, b) => b.ovr - a.ovr), s = q[STARTERS[p.pos] - 1]; return { t, up: p.ovr - (s ? s.ovr : 58), sp: G.budget(t) }; }).filter(x => x.up > -1 && x.sp > 0).sort((a, b) => b.up - a.up); for (const x of ts.slice(0, 4)) { const a = G.ask(p, x.t), c = G.makeCon(p, 1, a.apy, { gtd: .3, bonus: .1 }); if (c.y[0][1] + c.y[0][2] > x.sp || G.r() > .7) continue; G.sign(p, x.t, c); if (p.ovr >= 80) G.news(`${G.full(x.t)} sign ${p.pos} ${p.n} for one year, ${G.money(a.apy)}.`, 'Signing'); G.fixRoster(x.t); break; } } };
 G.mkFill = pos => G.mkPlayer(pos, G.ri(54, 60), G.ri(58, 64), G.ri(23, 26));
 
 // ---------- player creation ----------
@@ -380,7 +390,7 @@ G.negotiate = (p, t, o) => {
 };
 G.faStart = () => { S.faR = 0; S.faO = {}; for (const p of G.all()) if (p.t === 'FA') { p.neg = 0; p.newS = 0; p.intr = 0; } };
 G.faRound = () => {
-  const dec = [1, .97, .9, .8, .7, .62][Math.min(S.faR, 5)], pool = G.fap().filter(p => p.ovr >= (S.faR < 2 ? 70 : 62)).slice(0, 170), sp = {}, nd = {}, y = S.year; for (const t in S.T) if (G.ai(t)) { sp[t] = G.space(t, y) - 9000; nd[t] = G.need(t); S.T[t].dir = G.direction(t); } const made = [];
+  const dec = [1, .97, .9, .8, .7, .62][Math.min(S.faR, 5)], pool = G.fap().filter(p => p.ovr >= (S.faR < 2 ? 70 : 62)).slice(0, 170), sp = {}, nd = {}, y = S.year; for (const t in S.T) if (G.ai(t)) { sp[t] = G.budget(t, y) - 9000; nd[t] = G.need(t); S.T[t].dir = G.direction(t); } const made = [];
   for (const p of pool) {
     const m = G.mv(p, y) * dec, of = []; for (const t in sp) { const l = G.ros(t).filter(q => q.pos === p.pos).sort((a, b) => b.ovr - a.ovr), s = l[STARTERS[p.pos] - 1], up = p.ovr - (s ? s.ovr : 58); let w = up > 0 ? .3 + up * .09 : l.length < IDEAL[p.pos] && S.faR >= 1 ? .16 : 0; if (p.pos === 'QB' && l[0] && l[0].ovr >= p.ovr - 2) w = l.length < 3 && p.ovr < 76 ? .2 : 0; if (S.T[t].dir === 'tank' && G.age(p) > 28) w *= .4; const role = (up > 0 ? 1 : .62) * (1 + clamp((sp[t] / G.cap(y) - .1) * 1.1, 0, .3)), apy = Math.max(G.minSal(p.ex), Math.round(m * role * (.93 + G.r() * .2) * (['contend'].includes(S.T[t].dir) ? 1.02 : 1) / 10) * 10); if (w > 0 && G.r() < w && sp[t] >= apy * .62) of.push({ t, apy, yrs: G.ask(p, t).yrs, gtd: G.ask(p, t).g }); }
     of.sort((a, b) => b.apy - a.apy); p.intr = of.length; const uo = S.faO[p.i]; const score = o => o.apy / m * (p.tr.includes('Money first') ? 1.35 : 1) + (o.gtd - .4) * .3 + (17 - (S.pw[o.t] || 16)) * (p.tr.includes('Ring chaser') ? .013 : .004) + (o.t === p.lt ? (p.tr.includes('Loyal') ? .12 : .03) : 0) + (o.me ? G.offerScore(p, G.ut(), o) * .5 - (o.apy / G.ask(p, G.ut()).apy - 1) * .5 + (S.U.m.rep - 50) * .0012 + (S.U.at.neg - 60) * .0012 : 0) + G.r() * .05; const all = of.slice(0, 5); if (uo) all.push({ ...uo, t: G.ut(), me: 1 }); if (!all.length) continue; all.forEach(o => { o.z = score(o); }); all.sort((a, b) => b.z - a.z); const top = all[0]; if (top.me && top.apy < m * .86 && S.faR < 4) { made.push({ p, r: 'wait' }); continue; } if (!top.me && S.faR === 0 && of.length < 2 && p.ovr < 80 && G.r() < .5) { if (uo) made.push({ p, r: 'wait' }); continue; }
@@ -390,8 +400,9 @@ G.faRound = () => {
   } S.faR++; G.powerUpdate(); return made;
 };
 G.aiResign = t => {                                             // before free agency
-  const l = G.ros(t).filter(p => p.con && p.con.end === S.year).sort((a, b) => b.ovr - a.ovr); let sp = G.space(t, S.year + 1); let tag = 0; const dir = S.T[t].dir;
-  for (const p of l) { const m = G.ask(p, t), a = G.age(p); let w = p.ovr >= 86 ? .8 : p.ovr >= 80 ? .56 : p.ovr >= 74 ? .42 : p.ovr >= 68 ? .34 : .16; if (a >= PEAK[p.pos] + 2) w *= .55; if (dir === 'tank' && a > 28) w *= .4; if (p.pos === 'QB' && p.ovr >= 82) w = .97; const young = a <= 27 && p.ovr >= 82; if (sp > G.cap(S.year) * .25) w = Math.min(.95, w * 1.25); if (G.r() < w && sp > m.apy * .75) { const c = G.makeCon(p, m.yrs, m.apy, { gtd: m.g, y0: S.year + 1, shape: 'back' }); G.extend(p, c); sp -= c.y[0][1] + c.y[0][2]; if (p.ovr >= 84) G.news(`${S.T[t].nick} re-sign ${p.pos} ${p.n}: ${m.yrs} years, ${G.money(m.apy * m.yrs)}.`, 'Signing'); } else if (!tag && (young || p.ovr >= 87) && p.pos !== 'RB' && sp > G.tagCost(p.pos) && G.r() < .6) { G.tag(p); tag = 1; sp -= G.tagCost(p.pos); } }
+  const l = G.ros(t).filter(p => p.con && p.con.end === S.year).sort((a, b) => b.ovr - a.ovr); let sp = Math.min(G.space(t, S.year + 1), G.space(t, S.year + 2) - 12000); let tag = 0; const dir = S.T[t].dir;
+  for (const p of l) { const m = G.ask(p, t), a = G.age(p); let w = p.ovr >= 86 ? .8 : p.ovr >= 80 ? .56 : p.ovr >= 74 ? .42 : p.ovr >= 68 ? .34 : .16; if (a >= PEAK[p.pos] + 2) w *= .55; if (dir === 'tank' && a > 28) w *= .4; if (p.pos === 'QB' && p.ovr >= 82) w = .97; const young = a <= 27 && p.ovr >= 82; if (sp > G.cap(S.year) * .25) w = Math.min(.95, w * 1.25); const vd = sum(p.con.y.filter(r => r[0] > S.year), r => r[2]); if (vd > 4000 && p.ovr >= 68) w = Math.max(w, clamp(.6 + vd / 40000, 0, .96));       // letting him go would drop all his void-year money on the cap at once, so teams extend instead
+     if (G.r() < w && sp + vd > m.apy * .75) { const c = G.makeCon(p, m.yrs, m.apy, { gtd: m.g, y0: S.year + 1, shape: 'back' }); G.extend(p, c); sp -= c.y[0][1] + c.y[0][2]; if (p.ovr >= 84) G.news(`${S.T[t].nick} re-sign ${p.pos} ${p.n}: ${m.yrs} years, ${G.money(m.apy * m.yrs)}.`, 'Signing'); } else if (!tag && (young || p.ovr >= 87) && p.pos !== 'RB' && sp > G.tagCost(p.pos) && G.r() < .6) { G.tag(p); tag = 1; sp -= G.tagCost(p.pos); } }
   // extend young stars a year early
   for (const p of G.ros(t).filter(p => p.con && p.con.end === S.year + 1 && p.ex >= 2 && p.ovr >= 82 && G.age(p) <= 28)) if (G.r() < .5 && sp > 4000) { const m = G.ask(p, t); const c = G.makeCon(p, m.yrs, m.apy, { gtd: m.g, y0: S.year + 2, shape: 'back' }); const b = c.y.map(r => r[2]); G.extend(p, c); sp -= b[0]; }
 };
