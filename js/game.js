@@ -90,7 +90,7 @@ function quarter(g) {
   if (g.q === 2) { endDrive(g, 'Half'); g.q = 3; g.clk = 900; g.to[g.away] = g.to[g.home] = 3; g.rec = opp(g, g.open); g.pend = 'kick'; return half(g); }
   if (g.q === 4) {
     if (g.sc[g.away] !== g.sc[g.home]) return finish(g);
-    endDrive(g, 'End of regulation'); g.q = 5; g.clk = g.pl ? 900 : 640; g.to[g.away] = g.to[g.home] = 2; g.rec = G.r() < .5 ? g.away : g.home; g.otf = g.rec; g.otp = 0; g.pend = 'kick'; return say(g, 'Tied after four quarters. Overtime.', { kind: 'q', big: 'note' });
+    endDrive(g, 'End of regulation'); g.q = 5; g.clk = g.pl ? 900 : 600; g.to[g.away] = g.to[g.home] = 2; g.rec = G.r() < .5 ? g.away : g.home; g.otf = g.rec; g.otp = 0; g.pend = 'kick'; return say(g, 'Tied after four quarters. Overtime.', { kind: 'q', big: 'note' });
   }
   if (g.q >= 5) { if (g.sc[g.away] !== g.sc[g.home] || !g.pl) return finish(g); g.q++; g.clk = 900; return null; }
   g.q++; g.clk = 900; return say(g, g.q === 2 ? 'End of the first quarter.' : 'End of the third quarter.', { kind: 'q' });
