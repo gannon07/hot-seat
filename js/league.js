@@ -368,8 +368,25 @@ G.pickGrade = d => {
 };
 G.draftGrades = () => { const o = {}; for (const d of S.dlog || []) { const z = o[d[1]] = o[d[1]] || { t: d[1], l: [], s: 0, w: 0 }, g = G.pickGrade(d), w = Math.sqrt(G.chart(d[0])); z.l.push({ d, ...g }); z.s += g.x * w; z.w += w; } const l = Object.values(o).map(z => ({ t: z.t, l: z.l, x: z.s / z.w })), m = avg(l, z => z.x), sd = Math.max(2, Math.sqrt(avg(l, z => (z.x - m) ** 2))); for (const z of l) { z.x = clamp(84 + (z.x - m) / sd * 6.5, 50, 99);        // graded on a curve against the other teams
     z.g = G.letter(z.x); } return l.sort((a, b) => b.x - a.x); };
-G.draftTradeUp = () => {                                        // AI teams moving up for a faller
-  const k = G.asset(S.dq[S.di]); if (!k || k.n > 100 || G.r() > .09 || !G.ai(k.t)) return; const buyers = S.dq.slice(S.di + 3, S.di + 16).map(G.asset).filter(x => x.t !== k.t && G.ai(x.t)); const b = G.pick(buyers); if (!b) return; const gap = G.chart(k.n) - G.chart(b.n), add = G.picksOf(b.t).filter(x => x !== b && Math.abs(G.pickV(x) - gap * 1.08) < gap * .3).sort((x, y) => Math.abs(G.pickV(x) - gap) - Math.abs(G.pickV(y) - gap))[0]; if (add) { G.trade(b.t, k.t, [b.id, add.id], [k.id], 1); }
+// Draft-day pick trades, shaped like the real ones (2018 to 2026): how often each round sees one, and what changes hands.
+// form = [picks the team moving up gives, picks it gets, share]. In about one in four the team moving up also wants a second pick back.
+const DTR = { rate: [.16, .22, .18, .14, .13, .05, .012], calls: [2.6, 2.6, 2.2, 2, 1.8, .9, .35], early: [[2, 1, 47], [3, 1, 19], [2, 2, 18], [3, 2, 14]], late: [[2, 1, 70], [2, 2, 20], [3, 2, 6], [1, 2, 4]] };
+G.pv1 = k => k.y === S.year && k.n ? G.chart(k.n) : G.pickV(k);
+G.upOffer = (k, b) => {                                          // team b.t, holding pick b, tries to get pick k. Returns { gives, wants } or null
+  const V = G.pv1, late = k.r > 3, [ng, nw] = G.wpick(late ? DTR.late : DTR.early, f => f[2]), t = (late ? 1.02 : .98) + G.r() * (late ? .22 : .14), later = x => x.y > S.year || x.n > k.n;
+  const add = G.picksOf(b.t).filter(x => x !== b && later(x) && V(x) < V(k) * 1.1 && !(x.r === 1 && x.y > S.year && k.r > 1)), ours = G.picksOf(k.t).filter(x => x !== k && later(x) && V(x) < V(k) * .75 && x.y === S.year), pairs = l => l.flatMap((x, i) => l.slice(i + 1).map(y => [x, y]));
+  const G1 = ng === 1 ? add.filter(x => x.y > S.year).map(x => [x]) : ng === 2 ? add.map(x => [b, x]) : pairs(add).map(q => [b, ...q]), W1 = nw === 1 ? [[k]] : ours.map(x => [k, x]); let best = null, bs = 1e9;
+  for (const g of G1) { const vg = sum(g, V); for (const w of W1) { const r = vg / sum(w, V), d = Math.abs(r - t) + G.r() * .02 + .12 * g.filter(x => x.y > S.year + 1).length; if (r > .95 && r < (late ? 1.45 : 1.25) && d < bs) { bs = d; best = { t: b.t, gives: g.map(x => x.id), wants: w.map(x => x.id), r }; } } }
+  return best;
+};
+// who calls while you are on the clock. Decided once per pick, so asking again does not bring new teams.
+G.calls = () => {
+  if (S.ph && S.ph.k === S.dq[S.di] && S.ph.y === S.year) return S.ph.l; const k = G.asset(S.dq[S.di]), l = []; if (!k) return l;
+  const cand = S.dq.slice(S.di + (k.r > 3 ? 4 : 2), S.di + (k.r > 3 ? 46 : 26)).map(G.asset).filter(x => x.t !== k.t), one = []; for (const x of cand) if (!one.some(q => q.t === x.t)) one.push(x); const p = DTR.calls[k.r - 1] / Math.max(6, one.length) * 1.25;
+  for (const b of G.shuffle(one)) if (l.length < 4 && G.r() < p) { const o = G.upOffer(k, b); if (o) l.push(o); } S.ph = { y: S.year, k: k.id, l: l.sort((a, b) => b.r - a.r) }; return S.ph.l;
+};
+G.draftTradeUp = () => {                                        // AI teams moving up on each other
+  const k = G.asset(S.dq[S.di]); if (!k || !G.ai(k.t) || G.r() > DTR.rate[k.r - 1]) return; const bs = G.shuffle(S.dq.slice(S.di + 2, S.di + (k.r > 3 ? 40 : 24)).map(G.asset).filter(x => x.t !== k.t && G.ai(x.t))); for (const b of bs.slice(0, 5)) { const o = G.upOffer(k, b); if (o) { G.trade(b.t, k.t, o.gives, o.wants, 1); S.dtu = (S.dtu || []).filter(x => x[0] === S.year).concat([[S.year, k.n]]); return; } }
 };
 G.undrafted = () => { for (const i of S.dc) { const p = S.P[i]; p.t = 'FA'; } for (const t in S.T) if (G.ai(t)) { const nd = G.need(t); const l = S.dc.map(i => S.P[i]).filter(p => p.t === 'FA').sort((a, b) => (b.gr + nd[b.pos] * .4) - (a.gr + nd[a.pos] * .4)).slice(0, 4); for (const p of l) { G.place(p, t); p.con = G.minCon(p, 3); } } S.dc = []; G.moreUDFA(); };
 
