@@ -62,6 +62,23 @@ const last = p => G.last(p.n);
 
 function newDrive(g, t, yl, how) { if (g.dr) endDrive(g, g.dr.res || how || ''); g.pos = t; g.yl = clamp(Math.round(yl), 1, 99); g.dn = 1; g.dist = Math.min(10, 100 - g.yl); g.dr = { t, s: g.yl, e: g.yl, ply: 0, yds: 0, q: g.q, clk: g.clk, res: '' }; }
 function endDrive(g, res) { if (!g.dr) return; g.dr.res = res; g.dr.e = g.yl; g.drives.push(g.dr); g.dr = null; }
+// Onside kicks: always declared, legal at any time (2026 rule). Recovery is rare, so it is a last resort.
+const onsideP = (g, from) => clamp(.07 + (g.S[from].u.kr - 76) * .0015, .045, .11);
+// Would a sensible coach try it? Only when kicking deep leaves too little time to get the ball back often enough.
+const onsideCall = (g, from) => { const d = -lead(g, from), T = g.to[from]; if (g.q !== 4 || d <= 0) return false; return d <= 8 ? g.clk < 180 - T * 20 : d <= 16 ? g.clk < 270 - T * 20 : d <= 24 ? g.clk < 330 : false; };
+function kickNext(g) {
+  const from = opp(g, g.rec), u = g.usr, d = lead(g, from); if (g.osNext && from === u) { g.osNext = 0; return onside(g, from); }
+  const call = onsideCall(g, from);
+  if (u && g.watch && from === u && S.U.role === 'hc' && g.clk > 0 && (g.q === 4 && d < 0 && d >= -24 && (g.clk < 300 || d < -8 && g.clk < 480))) {
+    g.dec++; g.wait = { type: 'decision', kind: 'onside', title: 'Kick it deep or go onside?', text: `You trail by ${-d} with ${mmss(g.clk)} left and have ${g.to[u]} timeout${g.to[u] === 1 ? '' : 's'}.`, opts: [{ k: 'deep', l: 'Kick deep', h: 'Trust your defense to get it back' }, { k: 'on', l: 'Onside kick', h: `About ${Math.round(onsideP(g, from) * 100)}% to recover. Miss and they start near midfield` }], def: call ? 'on' : 'deep' }; return g.wait;
+  }
+  return call && !(u && g.watch && from === u) ? onside(g, from) : kickoff(g, from);
+}
+function onside(g, from) {
+  const rt = opp(g, from), ok = G.r() < onsideP(g, from), at = G.ri(45, 49), k = g.S[from].u.k; g.pend = null; g.clk -= Math.min(g.clk, G.ri(1, 3));
+  newDrive(g, ok ? from : rt, ok ? at : 100 - at); if (ok) g.mom = clamp(g.mom + (from === g.home ? 1 : -1) * .8, -2, 2);
+  return say(g, ok ? `Onside kick. ${S.T[from].nick} recover it at the ${spot(g)}!` : `${last(k)} tries the onside kick. ${S.T[rt].nick} fall on it at the ${spot(g)}.`, { kind: 'kick', big: ok ? 'good' : 'miss' });
+}
 function kickoff(g, from) {
   const rt = opp(g, from), y = G.r() < .62 ? G.ri(26, 34) : G.r() < .5 ? 35 : G.ri(18, 26); g.pend = null;
   if (G.r() < .006) { score(g, rt, 6); g.pos = rt; g.clk -= 12; const w = G.wpick([...g.S[rt].u.wrs, ...g.S[rt].u.rbs], p => p.sk[0]); sa(w, 'rtd'); g.pend = 'pat'; return say(g, `${last(w)} takes the kickoff all the way back for a touchdown!`, { big: 'td', t: rt }); }
@@ -79,7 +96,7 @@ function step(g) {
   if (g.wait) return g.wait;
   if (g.clk > 0 && g.clk <= 120 && warnDue(g)) { g.w2 = g.q; return say(g, 'Two-minute warning.', { kind: 'q', big: 'note' }); }
   if (g.clk <= 0 && g.pend !== 'pat') { const e = quarter(g); if (e) return e; }
-  if (g.pend === 'kick') return kickoff(g, opp(g, g.rec));
+  if (g.pend === 'kick') return kickNext(g);
   if (g.pend === 'pat') return pat(g);
   if (g.pend && g.pend.fk) { const f = g.pend.fk; g.pend = null; newDrive(g, opp(g, f), 36); return say(g, `Free kick after the safety. ${S.T[g.pos].nick} ball.`, { kind: 'kick' }); }
   if (g.q >= 5 && !g.pl && g.clk <= 0) return finish(g);
@@ -157,6 +174,7 @@ function decide(g, k, auto) {
   const w = g.wait; if (!w) return null; g.wait = null; const u = g.usr, s = g.S[u];
   if (w.kind === 'two') return patDo(g, k === 'two');
   if (w.kind === 'fourth') { const go = k === 'go'; if (!auto) { S.U.gd.n++; if (k === w.def || (go && w.conv > .5)) S.U.gd.ok++; } return fourthDo(g, k); }
+  if (w.kind === 'onside') return k === 'on' ? onside(g, u) : kickoff(g, u);
   if (w.kind === 'late') { if (k === 'to') { g.to[u]--; g.noburn = 3; return say(g, `${S.T[u].nick} use a timeout.`, { kind: 'q' }); } g.noburn = 0; g.let = 1; return play(g); }
   const at = S.U.at; let txt = '';
   if (k === 'o_run') { const fit = s.u.rb + s.u.rush - g.S[opp(g, u)].u.rs * 2; s.bo += fit > 0 ? 1.1 : -.4; s.adjP = -.12; txt = fit > 0 ? 'The line takes over the plan. They look ready for it.' : 'The staff leans on the run. The front is still winning up there.'; }
