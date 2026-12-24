@@ -143,6 +143,13 @@ G.fixRoster = (t, final) => {                                    // get to 53 wi
   if (final || S.phase === 'week' || S.phase === 'pre') { let g = 0; while (G.nAct(t) < 53 && g++ < 30) { const c = {}; G.act(t).forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const p = POS.flatMap(x => c[x] < IDEAL[x] + 1 ? G.cheap(x, t).slice(0, 1) : []).sort((a, b) => b.ovr - a.ovr)[0]; if (!p) break; G.place(p, t); p.con = G.minCon(p); } while (G.nAct(t) > 53 && t !== G.ut()) { const p = G.act(t).sort((a, b) => a.ovr - b.ovr)[0]; G.cut(p, false, true); } }
   G.auto(t);
 };
+// AI practice squads come down to 16 when rosters come down to 53. The user's own is left to him.
+G.trimPS = t => { if (!G.ai(t)) return; const v = p => p.ovr + (p.pot - p.ovr) * .35; G.pss(t).sort((a, b) => v(b) - v(a)).slice(16).forEach(p => G.cut(p, false, true)); };
+// AI teams fill practice squads to 14 one player at a time in turn, so nobody is left with an empty one: young free agents first, then undrafted camp players
+G.fillPS = () => {
+  const ts = G.shuffle(Object.keys(S.T).filter(t => G.ai(t))), ok = p => p.ex <= 2 && p.ovr < 70 && p.pos !== 'K' && p.pos !== 'P', yg = G.fap().filter(ok), skill = POS.filter(x => x !== 'K' && x !== 'P');
+  for (let n = 0; n < 14; n++) for (const t of ts) { if (S.PS[t].length >= 14) continue; const p = yg.shift() || G.mkFill(G.pick(skill)); G.toPS(p, t); }
+};
 // free agents who would really play for the minimum (and were not just cut by this team)
 G.cheap = (pos, t) => G.fap(pos).filter(p => p.ovr < 77 && G.ask(p, t).apy < G.minSal(p.ex) * 1.9 && !(p.cb && p.cb[0] === t && p.cb[1] === S.year));
 // better free agents left over: teams with need and money sign them at their price
