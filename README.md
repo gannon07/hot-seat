@@ -19,6 +19,8 @@ Careers save in your browser. Use Settings, then Download save, to back one up o
 
 There is no build step. Serve the folder with any static server, for example `python3 -m http.server`, and open it.
 
+Run `./release.sh` before pushing. It stamps a new version so players get the update right away.
+
 ## Credits
 
 - Roster, stats, schedule and contract data: [nflverse](https://github.com/nflverse) and [Over The Cap](https://overthecap.com), as of December 23, 2026. Reshaped for the game.
