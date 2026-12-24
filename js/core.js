@@ -42,6 +42,20 @@ G.team = t => S.T[t];
 G.age = p => { const [y, m] = p.b.split('-').map(Number); return S.year - y - (m > 9 ? 1 : 0); };
 G.ros = t => S.R[t].map(i => S.P[i]);                         // active roster (53)
 G.pss = t => (S.PS[t] || []).map(i => S.P[i]);
+// Injured reserve: he stays in S.R (so his full salary counts and his contract carries on) but p.ir takes him off the 53 and the depth chart.
+// p.ir = { n: team games missed, ret: may come back this season, used: his return was already charged }
+G.act = t => G.ros(t).filter(p => !p.ir);
+G.irs = t => G.ros(t).filter(p => p.ir);
+G.nAct = t => G.act(t).length;
+const IR_MIN = 4, IR_RET = 8, IR_CUT = 2;                      // games out, returns a season (two more in the playoffs), return tags while cutting to 53
+G.irMax = () => IR_RET + (S.phase === 'playoffs' ? 2 : 0);
+G.irLeft = t => Math.max(0, G.irMax() - (S.T[t].irU || 0));
+G.irOpen = () => ['pre', 'week', 'playoffs'].includes(S.phase);
+G.irTag = t => !(S.phase === 'pre' && G.nAct(t) > 53) ? 1 : (S.T[t].irP || 0) < IR_CUT ? 2 : 0;   // 1 can return, 2 can return but the tag is spent now, 0 out for the season
+G.toIR = p => { const T = S.T[p.t], k = G.irTag(p.t); p.ir = { n: 0, ret: k ? 1 : 0, used: k === 2 ? 1 : 0 }; if (k === 2) { T.irP = (T.irP || 0) + 1; T.irU = (T.irU || 0) + 1; } G.auto(p.t, true); };
+G.irNo = p => !p.ir.ret ? 'Out for the season.' : p.ir.n < IR_MIN ? `${IR_MIN - p.ir.n} more game${IR_MIN - p.ir.n > 1 ? 's' : ''} before he can return.` : p.inj ? `Still hurt, about ${p.inj} week${p.inj > 1 ? 's' : ''}.` : !p.ir.used && !G.irLeft(p.t) ? 'You have used all your returns.' : '';   // '' means he can come back
+G.offIR = p => { const T = S.T[p.t]; if (!p.ir.used) T.irU = (T.irU || 0) + 1; p.ir = 0; G.auto(p.t, true); };
+G.irReset = () => { for (const p of G.all()) if (p.ir) p.ir = 0; for (const t in S.T) { S.T[t].irU = S.T[t].irP = 0; G.auto(t, true); } };
 G.all = () => Object.values(S.P);
 G.user = () => S.U;
 G.ut = () => S.U.team;                                         // user team or null
@@ -55,14 +69,14 @@ G.diff = () => (S.U.diff - 50) / 50;                           // -1 forgiving .
 
 // ---------- roster moves ----------
 G.place = (p, t) => { G.unplace(p); p.t = t; p.ps = 0; if (t !== 'FA' && t !== 'RET') S.R[t].push(p.i); };
-G.unplace = p => { if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };
+G.unplace = p => { if (p.ir) p.ir = 0; if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };
 G.toPS = (p, t) => { G.unplace(p); p.t = t; p.ps = 1; S.PS[t].push(p.i); if (!p.con) p.con = G.minCon(p, 1); };
 G.retire = p => { G.unplace(p); p.t = 'RET'; p.con = null; p.ry = S.year; };
 
 // ---------- effective rating ----------
 G.eff = p => p.ovr + (p.formW > 0 ? p.form : 0) + clamp((p.mor - 60) / 22, -2.2, 1.6);
 G.auto = (t, keepOrder) => {
-  const d = S.T[t].dep = S.T[t].dep || {}, ros = G.ros(t);
+  const d = S.T[t].dep = S.T[t].dep || {}, ros = G.act(t);
   for (const pos of POS) {
     const l = ros.filter(p => p.pos === pos);
     if (keepOrder && d[pos]) { const o = d[pos].filter(i => l.some(p => p.i === i)); for (const p of l.filter(p => !o.includes(p.i)).sort((a, b) => b.ovr - a.ovr)) { const k = o.findIndex(i => S.P[i].ovr < p.ovr); k < 0 ? o.push(p.i) : o.splice(k, 0, p.i); } d[pos] = o; }
@@ -115,16 +129,19 @@ G.row = (p, y) => p.con && p.con.y.find(r => r[0] === y);
 G.hit = (p, y = S.year) => { const r = G.row(p, y); return r ? r[1] + r[2] + r[3] : 0; };
 G.yrsLeft = (p, y = S.year) => p.con ? Math.max(0, p.con.end - y + 1) : 0;
 G.expiring = p => p.con && p.con.end === S.year;
-G.minCon = (p, yrs = 1, y0 = S.year) => { const y = []; for (let i = 0; i < yrs; i++) y.push([y0 + i, G.minSal(p.ex + i, y0 + i), 0, 0, 0, 0]); return { s: y0, end: y0 + yrs - 1, apy: y[0][1], tp: 'min', y }; };
+// Joining a team mid-season: he is paid only for the weeks left. con.fr = [year, share of the season already gone when he joined]
+G.midCon = con => { const f = G.paid(S.year), r = con.y.find(x => x[0] === S.year); if (con.fr && con.fr[0] === S.year || f <= 0 || !['week', 'playoffs'].includes(S.phase) || !r) return con; for (const i of [1, 3, 4]) r[i] = Math.round(r[i] * (1 - f)); con.fr = [S.year, f]; return con; };
+G.paidP = (p, y) => { const f = G.paid(y), c = p.con && p.con.fr; return !c || c[0] !== y ? f : c[1] >= 1 ? 1 : clamp((f - c[1]) / (1 - c[1]), 0, 1); };   // share of what this team owes him that is already paid
+G.minCon = (p, yrs = 1, y0 = S.year) => { const y = []; for (let i = 0; i < yrs; i++) y.push([y0 + i, G.minSal(p.ex + i, y0 + i), 0, 0, 0, 0]); return G.midCon({ s: y0, end: y0 + yrs - 1, apy: y[0][1], tp: 'min', y }); };
 // share of this year's salary already paid out
 G.paid = y => y > S.year ? 0 : y < S.year ? 1 : S.phase === 'week' ? clamp((S.week - 1) / 18, 0, 1) : ['playoffs', 'end', 'staff', 'resign'].includes(S.phase) ? 1 : 0;
-G.inCost = (p, y) => { const r = G.row(p, y); return r ? (r[1] + r[3]) * (1 - G.paid(y)) : 0; };   // what a new team would owe
+G.inCost = (p, y) => { const r = G.row(p, y); return r ? (r[1] + r[3]) * (1 - G.paidP(p, y)) : 0; };   // what a new team would owe
 G.dead = (p, y = S.year, j1 = false) => {                        // cut cost: [this year, next year]
   if (!p.con) return [0, 0]; let a = 0, b = 0;
-  for (const r of p.con.y) if (r[0] >= y) { if (j1 && r[0] > y) b += r[2]; else a += r[2]; a += r[5] ? 0 : Math.max(r[4], Math.round((r[1] + r[3]) * G.paid(r[0]))); }
+  for (const r of p.con.y) if (r[0] >= y) { if (j1 && r[0] > y) b += r[2]; else a += r[2]; a += r[5] ? 0 : Math.max(r[4], Math.round((r[1] + r[3]) * G.paidP(p, r[0]))); }
   return [a, b];
 };
-G.deadTrade = (p, y = S.year) => sum((p.con ? p.con.y : []).filter(r => r[0] >= y), r => r[2] + Math.round((r[1] + r[3]) * G.paid(r[0])));
+G.deadTrade = (p, y = S.year) => sum((p.con ? p.con.y : []).filter(r => r[0] >= y), r => r[2] + Math.round((r[1] + r[3]) * G.paidP(p, r[0])));
 G.used = (t, y = S.year) => {
   const hits = G.ros(t).map(p => G.hit(p, y)).sort((a, b) => b - a), off = !['pre', 'week', 'playoffs', 'end'].includes(S.phase) && y === S.year || y > S.year;
   const top = off ? hits.slice(0, 51) : hits; const x = S.T[t]; return sum(top) + (x.dead[y] || 0);
@@ -159,7 +176,7 @@ G.extend = (p, con) => {                                        // new years app
   const keep = cur.y.filter(r => r[0] >= S.year && !r[5]), old = cur.y.filter(r => r[5]); const y = keep.map(r => r.slice());
   for (const r of con.y) { const e = y.find(q => q[0] === r[0]); if (e) { e[1] = Math.max(e[1], r[1]); e[2] += r[2]; e[4] = Math.max(e[4], r[4]); } else y.push(r.slice()); }
   for (const r of old) { const e = y.find(q => q[0] === r[0]); if (e) e[2] += r[2]; else y.push(r); }
-  y.sort((a, b) => a[0] - b[0]); p.con = { ...con, s: S.year, y };
+  y.sort((a, b) => a[0] - b[0]); p.con = { ...con, s: S.year, y, fr: cur.fr };
 };
 G.restructure = (p, voids = 0, test = false) => {               // base to bonus
   const r = G.row(p, S.year); if (!r) return 0; const m = G.minSal(p.ex), conv = r[1] - m; if (conv < 500) return 0;
@@ -173,7 +190,7 @@ G.cut = (p, j1 = false, quiet = false) => {
   G.unplace(p); p.t = 'FA'; p.ps = 0; p.con = null; p.req = 0; p.hold = 0; p.cb = [t, S.year];
 };
 G.log = (k, p, t, x = {}) => { S.txn.unshift({ y: S.year, w: S.phase === 'week' ? 'Week ' + S.week : S.phase, k, n: p ? p.n : '', pos: p ? p.pos : '', i: p ? p.i : 0, t, ...x }); if (S.txn.length > 250) S.txn.length = 250; };
-G.sign = (p, t, con, ext) => { if (ext && p.t === t) G.extend(p, con); else { G.place(p, t); p.con = con; } p.mor = clamp(p.mor + 8, 0, 100); p.pay = 0; p.hold = 0; p.req = 0; G.auto(t, t === G.ut()); };
+G.sign = (p, t, con, ext) => { if (ext && p.t === t) G.extend(p, con); else { G.place(p, t); p.con = G.midCon(con); } p.mor = clamp(p.mor + 8, 0, 100); p.pay = 0; p.hold = 0; p.req = 0; G.auto(t, t === G.ut()); };
 
 // ---------- direction: what each AI front office is trying to do ----------
 G.direction = t => {

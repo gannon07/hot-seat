@@ -244,6 +244,7 @@ function injure(g, u, v) {
 G.settle = g => {
   const a = g.away, h = g.home, A = S.T[a], H = S.T[h], sa_ = g.sc[a], sh = g.sc[h];
   if (!g.pl) { const w = sa_ > sh ? 1 : sa_ < sh ? -1 : 0; const f = (T, O, s, x) => { if (s > 0) T.w++; else if (s < 0) T.l++; else T.t2++; if (T.div === O.div && T.conf === O.conf) { if (s > 0) T.dw++; else if (s < 0) T.dl++; } if (T.conf === O.conf) { if (s > 0) T.cw++; else if (s < 0) T.cl++; } T.stk = s === 0 ? 0 : Math.sign(T.stk) === s ? T.stk + s : s; }; f(A, H, w); f(H, A, -w); A.pf += sa_; A.pa += sh; H.pf += sh; H.pa += sa_; }
+  for (const t of [a, h]) for (const p of G.irs(t)) p.ir.n++;
   for (const [t, T] of [[a, A], [h, H]]) {
     const s = g.ts[t], q = T.ss; const o = g.ts[t === a ? h : a]; if (!g.pl) { q.g++; q.o += s.yds; q.d += o.yds; q.to += o.to - s.to; q.sk += s.sk; }
     const u = g.S[t].u, st = new Set([u.qb, u.rbs[0], ...u.wrs.slice(0, 3), u.tes[0], ...u.ol, ...u.eds.slice(0, 2), ...u.dts.slice(0, 2), ...u.lbs.slice(0, 2), ...u.cbs.slice(0, 3), ...u.ss, u.k, u.pu]);
