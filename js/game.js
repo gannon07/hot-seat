@@ -42,7 +42,7 @@ G.newGame = (away, home, o = {}) => {
     let bo = (ocv - 65) * .075 + (hO - 68) * .055, bd = (dcv - 65) * .075 + (hD - 68) * .055;
     if (me) { const m = HU.m; bo += HU.prepO * .32; bd += HU.prepD * .32; const all = (m.morale - 55) * .034 + (m.culture - 55) * .028 - Math.max(0, m.fatigue - 40) * .035 + (A.mot - 65) * .03; bo += all; bd += all; const dd = -G.diff() * 1.9; bo += dd; bd += dd; if (HU.role !== 'hc') { bo += 0; } }
     else { const m = (T.mo || 55) - 55; bo += m * .02; bd += m * .02; }
-    if (t === home && !g.neutral) { bo += .75; bd += .75; }
+    if (t === home && !g.neutral) { bo += 1.4; bd += 1.4; }
     g.S[t] = { t, u, bo, bd, me };
     g.ts[t] = { ply: 0, yds: 0, py: 0, ry: 0, ra: 0, pa: 0, pc: 0, fd: 0, td3: 0, at3: 0, to: 0, sk: 0, pen: 0, peny: 0, top: 0 };
     for (const p of G.ros(t)) p.gs = null; for (const p of G.pss(t)) p.gs = null;
