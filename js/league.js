@@ -137,19 +137,23 @@ G.aiIR = t => {
 G.fixRoster = (t, final) => {                                    // get to 53 with enough bodies everywhere
   if (G.ai(t)) G.aiIR(t);
   if (S.phase === 'pre' || S.phase === 'week' || S.phase === 'playoffs' || final) {
-    let l = G.act(t); const max = 53; while (l.length > max) { const c = {}; l.forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const k = l.filter(p => c[p.pos] > MINP[p.pos] && !(p.dy === S.year && p.dr <= 3)).sort((a, b) => (a.ovr + (a.pot - a.ovr) * .35 + (IDEAL[a.pos] - c[a.pos]) * 1.6 + G.dead(a)[0] / 900) - (b.ovr + (b.pot - b.ovr) * .35 + (IDEAL[b.pos] - c[b.pos]) * 1.6 + G.dead(b)[0] / 900))[0]; if (!k) break; G.cut(k, false, true); if (!(t === G.ut() && G.waive(k, t)) && G.age(k) <= 24 && k.ovr < 70 && S.PS[t].length < 16) G.toPS(k, t); l = G.act(t); }
+    let l = G.act(t); const max = 53; while (l.length > max) { const c = {}; l.forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const k = l.filter(p => c[p.pos] > MINP[p.pos] && !(p.dy === S.year && p.dr <= 3)).sort((a, b) => (a.ovr + (a.pot - a.ovr) * .35 + (IDEAL[a.pos] - c[a.pos]) * 1.6 + G.dead(a)[0] / 900) - (b.ovr + (b.pot - b.ovr) * .35 + (IDEAL[b.pos] - c[b.pos]) * 1.6 + G.dead(b)[0] / 900))[0]; if (!k) break; G.cut(k, false, true); if (!(t === G.ut() && G.waive(k, t)) && G.age(k) <= 24 && k.ovr < 70 && S.PS[t].length < PS_MAX && G.psVetOk(k, t)) G.toPS(k, t); l = G.act(t); }
   }
   for (const pos of POS) { let n = G.act(t).filter(p => p.pos === pos).length; while (n < MINP[pos] && S.R[t].length < 90) { const up = G.pss(t).filter(p => p.pos === pos).sort((a, b) => b.ovr - a.ovr)[0], fa = G.cheap(pos, t)[0]; const p = up && (!fa || up.ovr >= fa.ovr - 2) ? up : fa; if (!p) { const q = G.mkFill(pos); G.place(q, t); q.con = G.minCon(q); } else { G.place(p, t); p.con = G.minCon(p); } n++; } }
   if (final || S.phase === 'week' || S.phase === 'pre') { let g = 0; while (G.nAct(t) < 53 && g++ < 30) { const c = {}; G.act(t).forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const p = POS.flatMap(x => c[x] < IDEAL[x] + 1 ? G.cheap(x, t).slice(0, 1) : []).sort((a, b) => b.ovr - a.ovr)[0]; if (!p) break; G.place(p, t); p.con = G.minCon(p); } while (G.nAct(t) > 53 && t !== G.ut()) { const p = G.act(t).sort((a, b) => a.ovr - b.ovr)[0]; G.cut(p, false, true); } }
   G.auto(t);
 };
 // AI practice squads come down to 16 when rosters come down to 53. The user's own is left to him.
-G.trimPS = t => { if (!G.ai(t)) return; const v = p => p.ovr + (p.pot - p.ovr) * .35; G.pss(t).sort((a, b) => v(b) - v(a)).slice(16).forEach(p => G.cut(p, false, true)); };
-// AI teams fill practice squads to 14 one player at a time in turn, so nobody is left with an empty one: young free agents first, then undrafted camp players
-G.fillPS = () => {
-  const ts = G.shuffle(Object.keys(S.T).filter(t => G.ai(t))), ok = p => p.ex <= 2 && p.ovr < 70 && p.pos !== 'K' && p.pos !== 'P', yg = G.fap().filter(ok), skill = POS.filter(x => x !== 'K' && x !== 'P');
-  for (let n = 0; n < 14; n++) for (const t of ts) { if (S.PS[t].length >= 14) continue; const p = yg.shift() || G.mkFill(G.pick(skill)); G.toPS(p, t); }
+G.trimPS = t => { if (!G.ai(t)) return; const v = p => p.ovr + (p.pot - p.ovr) * .35; G.pss(t).sort((a, b) => v(b) - v(a))
+    .slice(PS_MAX).forEach(p => G.cut(p, false, true)); };
+// AI teams keep practice squads full, one player at a time in turn so nobody is left short: young players first, veterans in the last few spots, undrafted camp players if the market runs dry
+G.fillPS = weekly => {
+  const ts = G.shuffle(Object.keys(S.T).filter(t => weekly && t === G.ut() ? S.U.mode === 'coach' : G.ai(t))).filter(t => S.PS[t].length < PS_MAX); if (!ts.length) return; const all = G.fap().filter(p => p.ovr < 70 && !p.inj && p.pos !== 'K' && p.pos !== 'P'), yg = all.filter(p => p.ex <= 2), old = all.filter(p => p.ex > 2), skill = POS.filter(x => x !== 'K' && x !== 'P');
+  for (let n = 0; n < PS_MAX; n++) for (const t of ts) { if (S.PS[t].length >= PS_MAX) continue; const v = G.psVets(t) < PS_VET, wantVet = v && old.length && S.PS[t].length >= PS_MAX - 5 && old[0].ovr > (yg[0] ? yg[0].ovr + (yg[0].pot - yg[0].ovr) * .3 : 0), p = (wantVet && old.shift()) || yg.shift() || (v && old.shift()) || G.mkFill(G.pick(skill)); G.toPS(p, t); }
 };
+// Undrafted rookies beyond the draft board: most are camp bodies, a few turn into players
+const UDFA = 200;
+G.moreUDFA = () => { for (let i = 0; i < UDFA; i++) { const pos = G.wpick(POS, x => IDEAL[x]), pot = clamp(Math.round(62 + Math.abs(G.nrm(0, 5)) + (G.r() < .04 ? G.ri(5, 11) : 0)), 58, 82), age = G.wpick([21, 22, 23, 24], a => [1, 4, 5, 2][a - 21]); G.mkPlayer(pos, clamp(Math.round(pot - G.nrm(8, 2.5)), 48, 66), pot, age, { dy: S.year }); } };
 // free agents who would really play for the minimum (and were not just cut by this team)
 G.cheap = (pos, t) => G.fap(pos).filter(p => p.ovr < 77 && G.ask(p, t).apy < G.minSal(p.ex) * 1.9 && !(p.cb && p.cb[0] === t && p.cb[1] === S.year));
 // better free agents left over: teams with need and money sign them at their price
@@ -228,7 +232,7 @@ G.draftTake = (p, k) => { S.dc = S.dc.filter(i => i !== p.i); p.dr = k.r; p.dp =
 G.draftTradeUp = () => {                                        // AI teams moving up for a faller
   const k = G.asset(S.dq[S.di]); if (!k || k.n > 100 || G.r() > .09 || !G.ai(k.t)) return; const buyers = S.dq.slice(S.di + 3, S.di + 16).map(G.asset).filter(x => x.t !== k.t && G.ai(x.t)); const b = G.pick(buyers); if (!b) return; const gap = G.chart(k.n) - G.chart(b.n), add = G.picksOf(b.t).filter(x => x !== b && Math.abs(G.pickV(x) - gap * 1.08) < gap * .3).sort((x, y) => Math.abs(G.pickV(x) - gap) - Math.abs(G.pickV(y) - gap))[0]; if (add) { G.trade(b.t, k.t, [b.id, add.id], [k.id], 1); }
 };
-G.undrafted = () => { for (const i of S.dc) { const p = S.P[i]; p.t = 'FA'; } for (const t in S.T) if (G.ai(t)) { const nd = G.need(t); const l = S.dc.map(i => S.P[i]).filter(p => p.t === 'FA').sort((a, b) => (b.gr + nd[b.pos] * .4) - (a.gr + nd[a.pos] * .4)).slice(0, 4); for (const p of l) { G.place(p, t); p.con = G.minCon(p, 3); } } S.dc = []; };
+G.undrafted = () => { for (const i of S.dc) { const p = S.P[i]; p.t = 'FA'; } for (const t in S.T) if (G.ai(t)) { const nd = G.need(t); const l = S.dc.map(i => S.P[i]).filter(p => p.t === 'FA').sort((a, b) => (b.gr + nd[b.pos] * .4) - (a.gr + nd[a.pos] * .4)).slice(0, 4); for (const p of l) { G.place(p, t); p.con = G.minCon(p, 3); } } S.dc = []; G.moreUDFA(); };
 
 // ---------- free agency ----------
 G.ask = (p, t) => {                                              // what he wants per year, years, guarantee share

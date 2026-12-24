@@ -70,6 +70,10 @@ G.diff = () => (S.U.diff - 50) / 50;                           // -1 forgiving .
 // ---------- roster moves ----------
 G.place = (p, t) => { G.unplace(p); p.t = t; p.ps = 0; if (t !== 'FA' && t !== 'RET') S.R[t].push(p.i); };
 G.unplace = p => { if (p.ir) p.ir = 0; if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };
+// practice squad: 16 spots, at most 6 for players with more than two years in the league
+const PS_MAX = 16, PS_VET = 6;
+G.psVets = t => G.pss(t).filter(p => p.ex > 2).length;
+G.psVetOk = (p, t) => p.ex <= 2 || G.psVets(t) < PS_VET;
 G.toPS = (p, t) => { G.unplace(p); p.t = t; p.ps = 1; S.PS[t].push(p.i); if (!p.con) p.con = G.minCon(p, 1); };
 G.retire = p => { G.unplace(p); p.t = 'RET'; p.con = null; p.ry = S.year; };
 
