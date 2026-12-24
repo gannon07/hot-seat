@@ -64,8 +64,9 @@ function newDrive(g, t, yl, how) { if (g.dr) endDrive(g, g.dr.res || how || '');
 function endDrive(g, res) { if (!g.dr) return; g.dr.res = res; g.dr.e = g.yl; g.drives.push(g.dr); g.dr = null; }
 // Onside kicks: always declared, legal at any time (2026 rule). Recovery is rare, so it is a last resort.
 const onsideP = (g, from) => clamp(.07 + (g.S[from].u.kr - 76) * .0015, .045, .11);
-// Would a sensible coach try it? Only when kicking deep leaves too little time to get the ball back often enough.
-const onsideCall = (g, from) => { const d = -lead(g, from), T = g.to[from]; if (g.q !== 4 || d <= 0) return false; return d <= 8 ? g.clk < 180 - T * 20 : d <= 16 ? g.clk < 270 - T * 20 : d <= 24 ? g.clk < 330 : false; };
+// When coaches really try it, from NFL play-by-play 2021 to 2026: one score down, about the last 3 minutes with no timeouts and 90 seconds with three.
+// Two scores down, from about 5 minutes. Three scores down, a bit over half the time from 7 minutes.
+const onsideCall = (g, from) => { const d = -lead(g, from), T = clamp(g.to[from], 0, 3); if (g.q !== 4 || d <= 0) return false; return d <= 8 ? g.clk < [190, 138, 132, 92][T] + G.nrm(0, 14) : d <= 16 ? g.clk < [390, 380, 310, 295][T] + G.nrm(0, 45) : d <= 24 ? G.r() < (g.clk < 420 ? .58 : .3) : G.r() < .12; };
 function kickNext(g) {
   const from = opp(g, g.rec), u = g.usr, d = lead(g, from); if (g.osNext && from === u) { g.osNext = 0; return onside(g, from); }
   const call = onsideCall(g, from);
@@ -101,6 +102,10 @@ function step(g) {
   if (g.pend && g.pend.fk) { const f = g.pend.fk; g.pend = null; newDrive(g, opp(g, f), 36); return say(g, `Free kick after the safety. ${S.T[g.pos].nick} ball.`, { kind: 'kick' }); }
   if (g.q >= 5 && !g.pl && g.clk <= 0) return finish(g);
   if (g.dn === 4) return fourth(g);
+  const ke = g.pos ? kickEarly(g) : 0; if (ke) {
+    if (isUser(g, 'o') && S.U.role === 'hc') { if (ke >= .5 && g.askk !== g.n) { g.askk = g.n; g.dec++; const f = 117 - g.yl, d = lead(g, g.pos); g.wait = { type: 'decision', kind: 'fourth', title: 'Send the kicker out now?', text: `${d === 0 ? 'Tied' : d > 0 ? `Up ${d}` : `Down ${-d}`}, ${mmss(g.clk)} left in the ${['', 'first', 'second', 'third', 'fourth', 'overtime'][Math.min(g.q, 5)]}. ${g.dn === 1 ? 'First' : g.dn === 2 ? 'Second' : 'Third'} down at the ${spot(g)}.`, opts: [{ k: 'fg', l: `Kick from ${f}`, h: `${last(g.S[g.pos].u.k)} is about ${Math.round(fgP(g.S[g.pos], f, g.cold) * 100)}%${d < -8 ? ', then you need the ball back' : ''}` }, { k: 'go', l: 'Run a play', h: g.clk <= 10 ? 'The clock may run out' : 'Take a shot at the end zone' }], def: 'fg', conv: 0 }; return g.wait; } }
+    else if (G.r() < ke) return fourthDo(g, 'fg');
+  }
   return play(g);
 }
 function quarter(g) {
@@ -144,11 +149,36 @@ function patDo(g, two) {
   g.rec = opp(g, t); g.pend = 'kick'; return e;
 }
 const fgP = (o, dist, w) => clamp(1 / (1 + Math.exp(-(5.35 - .083 * dist + (o.u.kr - 76) * .055 - (w ? .5 : 0)))) + .015, .03, .995);
+// Fourth-down calls by real NFL coaches, quarters 1 to 3, 2023 to 2026: [go %, field goal %], the rest punt. Rows are field position, columns yards to go (1, 2, 3-4, 5-7, 8+).
+const CALL4 = [[35, [[22, 0], [4, 0], [1, 0], [1.5, 0], [1, 0]]], [45, [[63, 0], [14, 0], [7, 0], [2, 0], [1, 0]]], [55, [[89, 1], [52, 0], [24, 1], [10, 0], [3, 1]]], [63, [[96, 3], [80, 10], [65, 17], [27, 30], [4, 33]]], [80, [[82, 18], [46, 54], [28, 72], [7, 93], [2, 98]]], [95, [[87, 13], [45, 55], [16, 84], [3, 97], [1, 99]]], [100, [[94, 6], [68, 32], [29, 71], [10, 90], [4, 96]]]];
+// Extra push to go for it when trailing in the fourth quarter outside field goal range, by time left: down 1-3, 4-8, 9-16, 17+
+const PUSH4 = [[120, [6.2, 9, 9, 5.8]], [180, [4.2, 4.6, 9, 4.8]], [240, [3.4, 3, 7.4, 5.2]], [300, [.6, 2, 5.8, 4.2]], [420, [1.6, 2.4, 4.4, 4.2]], [600, [.9, .4, 2.6, 3.1]], [901, [.3, .9, 2.1, 3.3]]];
+const lgt = p => Math.log(p / (1 - p)), unl = x => 1 / (1 + Math.exp(-x));
+function coachCall(g, f, pg, ag) {
+  const d = lead(g, g.pos), c = g.clk, n = g.dist, row = CALL4.find(x => g.yl <= x[0])[1][n <= 1 ? 0 : n <= 2 ? 1 : n <= 4 ? 2 : n <= 7 ? 3 : 4], can = f <= 62 && pg > .3; let go = row[0] / 100, fg = row[1] / 100;
+  if (g.q === 4 && d < 0) {
+    if (f <= 57 && can) {                                       // in range: chasing a touchdown, or taking the points
+      if (d >= -3) go = c < 120 ? (n <= 1 && c > 40 ? .3 : 0) : Math.min(go, n <= 1 ? .6 : .15);
+      else if (d >= -8) go = c <= 120 ? 1 : c <= 300 ? .72 : c <= 420 ? .58 : c <= 600 ? .43 : .31;
+      else if (d >= -11) go = n <= 2 ? (c <= 300 ? .52 : .8) : n <= 4 ? (c > 600 ? .55 : .18) : .1;
+      else if (d >= -16) go = c < 480 ? 1 : .75; else go = c < 120 ? .94 : c < 480 ? .82 : .72;
+      if (d < -3 && c > 420 || d < -11 && c > 480) go = clamp(go + (n <= 2 ? .25 : n > 7 ? -.2 : 0), 0, 1); fg = 1 - go;
+    } else {
+      if (d >= -3 && c < 130 && can) return 'fg'; if (d >= -16 && c < 75) return 'go'; const i = d >= -3 ? 0 : d >= -8 ? 1 : d >= -16 ? 2 : 3; go = unl(lgt(clamp(go, .012, .97)) + PUSH4.find(x => c <= x[0])[1][i]); fg = can && c > 120 ? Math.min(fg, 1 - go) : 0;
+    }
+  } else if (g.q === 4 && c < 420 && d <= 8) go *= g.yl <= 45 ? .55 : .7;       // protecting a lead or a tie late
+  if (go > .02 && go < .98) go = clamp(go + ag, 0, 1); const x = G.r(); if (x < go) return 'go'; if (!can) return 'punt'; return x < go + fg || g.yl > 68 ? 'fg' : 'punt';
+}
+// First to third down with the clock dying: how often coaches send the kicker out now. Down 9 to 11 they need the points and an onside kick, so they do it earlier.
+function kickEarly(g) {
+  const t = g.pos, d = lead(g, t), f = 117 - g.yl, c = g.clk, T = g.to[t]; if (g.dn >= 4 || !g.dr || f > 62 || fgP(g.S[t], f, g.cold) < .3) return 0;
+  if (g.q === 2 || g.q === 4 && d <= 0 && d >= -3 || g.q >= 5 && d <= 0 && d >= -3) return c <= (T > 0 ? 7 : 10) ? 1 : 0;
+  if (g.q === 4 && d <= -9 && d >= -11) return c <= 20 ? 1 : g.yl >= 90 ? 0 : c <= 40 ? .5 : c <= 60 ? .2 : c <= 90 ? .06 : 0;
+  return 0;
+}
 function fourth(g) {
   const t = g.pos, d = lead(g, t), o = g.S[t], f = 117 - g.yl, pg = fgP(o, f, g.cold), late = g.q === 4 && g.clk < 420; const conv = clamp(.66 - .052 * g.dist + (G.off(o.u) + o.bo - G.def(g.S[opp(g, t)].u) - g.S[opp(g, t)].bd) * .014, .08, .8);
-  let call = f <= 58 && pg > .42 ? 'fg' : 'punt'; const st = S.C[S.T[t].hc], ag = t === S.U.team ? 0 : ((st ? st.mgmt : 60) - 65) * .004;
-  if (g.dist <= 2 && g.yl >= 45 && G.r() < .42 + ag) call = 'go'; if (g.dist <= 1 && g.yl >= 38 && G.r() < .6 + ag) call = 'go'; if (g.yl > 60 && g.dist <= 4 && f > 53 && G.r() < .5) call = 'go'; if (g.yl >= 95 && g.dist <= 2 && G.r() < .5) call = 'go';
-  if (late) { if (d < -8 || (d < -3 && g.clk < 240)) call = 'go'; else if (d < 0 && d >= -3) call = f <= 60 ? 'fg' : g.clk < 200 || g.dist < 3 ? 'go' : call; else if (d > 0 && call === 'go' && d < 9 && g.yl < 60) call = 'punt'; if (d < 0 && g.clk < 130 && !(d >= -3 && f <= 62)) call = 'go'; }
+  const st = S.C[S.T[t].hc], ag = t === S.U.team ? 0 : ((st ? st.mgmt : 60) - 65) * .003; let call = coachCall(g, f, pg, ag); if (t === S.U.team && call === 'go' && g.q <= 3 && g.yl < 35) call = 'punt';
   if (g.q === 2 && g.clk < 12 && f <= 63) call = 'fg'; if (g.q >= 5 && d < 0) call = d >= -3 && f <= 56 ? 'fg' : 'go'; if (g.q >= 5 && d === 0) call = f <= 57 ? 'fg' : g.clk < 100 && g.yl > 35 ? 'go' : call === 'go' && g.yl < 50 ? 'punt' : call;
   const close = Math.abs(d) <= 17, real = (g.dist <= 6 && g.yl >= 35) || (late && d < 0) || (f <= 60 && f >= 48);
   if (isUser(g, 'o') && S.U.role === 'hc' && real && close && g.dec < 9 && !(late && d < 0 && call === 'go' && g.clk < 60)) {
@@ -198,7 +228,7 @@ function play(g, go4) {
     const offp = G.r() < .52, pw = offp ? t : op, y = offp ? (G.r() < .6 ? 10 : 5) : (G.r() < .35 ? 5 : G.ri(8, 22)); let yy = offp ? -Math.min(y, Math.floor(g.yl / 2)) : Math.min(y, Math.max(1, Math.floor((100 - g.yl) / 2) + (100 - g.yl < 12 ? 0 : 8), 1)); if (g.yl + yy >= 100) yy = 99 - g.yl; if (!yy) return play(g, go4); g.ts[pw].pen++; g.ts[pw].peny += Math.abs(yy);
     g.yl += yy; if (!offp && (yy >= g.dist || yy > 7)) { g.dn = 1; g.dist = Math.min(10, 100 - g.yl); T.fd++; } else g.dist = Math.max(1, g.dist - yy); g.clk -= 6; const nm = offp ? G.pick(['Holding', 'False start', 'Illegal formation', 'Holding']) : yy > 7 ? G.pick(['Pass interference', 'Defensive holding', 'Roughing the passer']) : G.pick(['Offside', 'Encroachment']); return say(g, `Flag. ${nm} on ${S.T[pw].nick}, ${Math.abs(yy)} yards.`, { kind: 'pen' });
   }
-  const hurry = (g.q >= 5 && !g.pl && diff <= 0 && g.clk < 330) || (late && diff < 0 && g.clk < 240) || (g.q === 2 && g.clk <= 120) || (late && diff <= -9 && g.clk < 480), bleed = late && diff > 0 && g.clk < 300;
+  const hurry = (g.q >= 5 && !g.pl && diff <= 0 && g.clk < 330) || (late && diff < 0 && g.clk < 240) || (g.q === 4 && diff === 0 && g.clk <= 100 && g.yl > 25) || (g.q === 2 && g.clk <= 120) || (late && diff <= -9 && g.clk < 480), bleed = late && diff > 0 && g.clk < 300;
   if (bleed && g.clk <= (g.dn <= 1 ? 120 : g.dn === 2 ? 78 : 40) && g.dn < 4 && g.to[op] === 0 && !g.noburn) { g.clk = 0; T.ply--; return say(g, `${S.T[t].nick} take a knee. That will do it.`, { kind: 'q' }); }
   let pp = g.dn === 1 ? .5 : g.dn === 2 ? (g.dist >= 7 ? .63 : g.dist <= 3 ? .4 : .55) : g.dn === 3 ? (g.dist >= 5 ? .92 : g.dist >= 3 ? .8 : .45) : g.dist > 2 ? .88 : .45;
   pp += O.pass + (o.adjP || 0) + (u.q + u.recv - u.rb - u.rush) * .003 + (g.cold ? -.05 : 0); if (hurry) pp = .9; if (bleed) pp = Math.min(pp, g.dn === 3 && g.dist > 5 ? .55 : .2); else if (g.q === 4 && diff > 10) pp -= .2; if (g.yl > 96 && g.dist <= 2) pp -= .15;
@@ -238,6 +268,7 @@ function play(g, go4) {
   let tm = stop ? G.ri(5, 8) : hurry ? G.ri(12, 20) : bleed ? G.ri(41, 45) : O.fast ? G.ri(28, 37) : O.slow ? G.ri(39, 46) : G.ri(36, 45);
   if (bleed && g.clk < 150) { if (g.usr === op && g.watch) { if (g.noburn) tm = 7; } else if (g.to[op] > 0 && !(warnDue(g) && g.clk < WARN_SOON)) { g.to[op]--; tm = 7; } } g.let = 0; if (g.noburn) g.noburn = 0;
   if (hurry && g.to[t] > 0 && g.clk < 60 && !stop) { g.to[t]--; tm = 7; }
+  else if (hurry && !stop && g.clk > 7 && g.clk <= 24 && 117 - g.yl - y <= 60 && (g.q === 2 || diff <= 0 && diff >= -3) && G.r() < .8) tm = Math.min(tm, g.clk - 3);   // out of bounds or a spike to leave time for the kick
   if (kind !== 'int') { T.yds += y; if (g.dr) g.dr.yds += y; }
   injure(g, u, v);
   if (tov) {
