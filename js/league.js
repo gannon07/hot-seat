@@ -142,12 +142,40 @@ G.pv = (p, t) => {                                               // value of a p
   }
   return Math.max(pts, p.con && G.hit(p, y0) / G.cap(y0) > .02 ? -140 : 0);
 };
-G.core = (p, t) => { const d = S.T[t].dir, a = G.age(p), base = p.pos === 'QB' && p.ovr >= 82 && a < 34 ? (d === 'tank' || d === 'rebuild' ? 1.25 : 1.9) : p.ovr >= 88 && a <= 28 ? 1.32 : p.ovr >= 90 && a <= 30 ? 1.35 : p.ovr >= 82 && a <= 25 ? 1.2 : 1.04; return p.req ? Math.min(base, .92) : base; };
+G.core = (p, t) => { const d = S.T[t].dir, a = G.age(p), base = p.pos === 'QB' && p.ovr >= 82 && a < 34 ? (d === 'tank' || d === 'rebuild' ? 1.25 : 1.9) : p.ovr >= 88 && a <= 28 ? 1.32 : p.ovr >= 90 && a <= 30 ? 1.35 : p.ovr >= 82 && a <= 25 ? 1.2 : 1.04; return p.req || G.onBlock(p) ? Math.min(base, .92) : base; };
+// ---------- the trade block: who other teams are looking to move, and why ----------
+// A listed player really does cost less: his team stops charging extra to give him up (see G.core and G.judge).
+G.onBlock = p => !!(S.tb && S.tb.l.some(e => e.i === p.i && e.t === p.t));
+G.blockWhy = (p, t, x) => {                                      // [how badly they want to move him, the reason], or null
+  const y = G.capY(), a = G.age(p), k = x.pos[p.pos].indexOf(p), n = STARTERS[p.pos], st = k < n, sell = x.dir === 'tank' || x.dir === 'rebuild', dead = sum(G.deadTr(p, y));
+  if (!p.con || p.con.end < y || p.ps || p.ir || p.inj > 8 || p.ovr < 72 || p.pos === 'K' || p.pos === 'P' || p.dy === S.year || p.con.s === S.year && p.con.tp === 'vet' || dead > G.cap(y) * .09) return null;
+  if (p.req) return [99, 'He asked for a trade.']; if (p.pos === 'QB' && st && p.ovr >= 76) return null; if (p.ovr >= 86 && a <= 27) return null;
+  const save = G.hit(p, y) - G.deadTr(p, y)[0]; let s = 0, w = '';
+  const put = (v, m) => { if (v > s) { s = v; w = m; } };
+  if (sell && a >= 27 && st) put(3 + (a - 27) * .35 + (p.ovr - 74) * .16 + (x.dir === 'tank' ? 1.2 : 0), 'They are rebuilding and want picks for their veterans.');
+  if (G.expiring(p) && st && x.dir !== 'contend' && x.dir !== 'push' && (sell || a >= 27 || p.ovr < 80)) put(3 + (p.ovr - 74) * .18 + (sell ? 1.5 : 0), 'His deal is up after this season and they do not expect to keep him.');
+  if (x.room < 4000 && save > 5000 && p.ovr < 86) put(2.6 + save / 6000 - (st && !sell ? 1 : 0), `They are tight against the cap. Moving him saves them ${G.money(save)}.`);
+  if (!st && p.ovr >= 74 && a <= 30 && x.pos[p.pos][n - 1]) put(3 + (p.ovr - 74) * .4, `He is stuck behind ${x.pos[p.pos][n - 1].n}.`);
+  if (a >= 25 && G.pv(p, t) < -5 && save > 4000) put(2.8 + save / 9000, 'His contract is more than they want to pay.');
+  return s ? [s, w] : null;
+};
+G.tblock = () => {
+  if (!G.canTrade()) return []; const key = S.year + S.phase + (S.phase === 'week' ? S.week : '');
+  if (!S.tb || S.tb.k !== key) {                                 // most names carry over from week to week, a few come and go
+    const old = S.tb ? S.tb.l : [], l = [];
+    for (const t in S.T) if (G.ai(t)) {
+      const T = S.T[t]; T.dir = T.dir || G.direction(t); const ros = G.act(t).slice().sort((a, b) => b.ovr - a.ovr), pos = {}; for (const q of POS) pos[q] = ros.filter(p => p.pos === q); const x = { dir: T.dir, room: G.room(t, G.capY()), pos }, mx = { tank: 4, rebuild: 3, middle: 2, push: 1, contend: 1 }[T.dir] + (x.room < 0 ? 1 : 0);
+      const c = []; for (const p of ros) { const w = G.blockWhy(p, t, x); if (w) c.push({ i: p.i, t, w: w[1], s: w[0] + (old.some(e => e.i === p.i && e.t === t) ? 2.5 : 0) + G.r() * 2 }); } c.sort((a, b) => b.s - a.s); l.push(...c.filter(e => e.s > 4).slice(0, mx).map(e => ({ i: e.i, t, w: e.w })));
+    }
+    S.tb = { k: key, l };
+  }
+  return S.tb.l.filter(e => S.P[e.i] && S.P[e.i].t === e.t);
+};
 G.asset = a => typeof a === 'string' ? S.picks.find(k => k.id === a) : S.P[a];     // picks are 'k..' ids, players are numbers
 G.stack = v => v.sort((a, b) => b - a).reduce((s, x, i) => s + (x > 0 ? x * [1, .94, .86, .76, .64, .52, .4][Math.min(i, 6)] : x), 0);
 // how does AI team t see: getting `gets`, giving `gives` ?
 G.judge = (t, gets, gives, other) => {
-  const T = S.T[t], dir = T.dir = T.dir || G.direction(t), y = G.capY(), why = []; const vi = gets.map(a => typeof a === 'string' ? G.pickV(G.asset(a), dir) : G.pv(S.P[a], t)), vo = gives.map(a => typeof a === 'string' ? Math.max(G.pickV(G.asset(a), dir), G.pickV(G.asset(a)) * .94) : Math.max(8, G.pv(S.P[a], t) * G.core(S.P[a], t), G.mktV(S.P[a], t) * (S.P[a].req ? .74 : .86)));
+  const T = S.T[t], dir = T.dir = T.dir || G.direction(t), y = G.capY(), why = []; const vi = gets.map(a => typeof a === 'string' ? G.pickV(G.asset(a), dir) : G.pv(S.P[a], t)), vo = gives.map(a => typeof a === 'string' ? Math.max(G.pickV(G.asset(a), dir), G.pickV(G.asset(a)) * .94) : Math.max(8, G.pv(S.P[a], t) * G.core(S.P[a], t), G.mktV(S.P[a], t) * (S.P[a].req ? .74 : G.onBlock(S.P[a]) ? .79 : .86)));
   let I = G.stack(vi), O = sum(vo); const pin = gets.filter(a => typeof a !== 'string').map(i => S.P[i]), pout = gives.filter(a => typeof a !== 'string').map(i => S.P[i]);
   const dead = sum(pout, p => G.deadTrade(p, y)); O += sum(pout, p => sum(G.deadTr(p, y))) / G.cap(y) * 100 * 5; const room = G.space(t, y) + sum(pout, p => G.hit(p, y)) - dead - sum(pin, p => { return G.inCost(p, y); });
   for (const p of pout) { const l = G.ros(t).filter(q => q.pos === p.pos && q !== p && !q.inj).concat(pin.filter(q => q.pos === p.pos)); if (l.length < MINP[p.pos] - 1 || (['contend', 'push'].includes(dir) && !l.some(q => q.ovr >= p.ovr - 7) && p.ovr > 74)) { O *= 1.12; why.push(`They would have a hole at ${p.pos} without ${p.n}.`); } if (p.pos === 'QB' && p.ovr >= 82 && !p.req) why.push(`${p.n} is their quarterback. It would take a haul.`); }
@@ -179,7 +207,7 @@ G.trade = (a, b, ga, gb, ai) => {
   for (const t of [a, b]) if (t !== uT || S.U.mode === 'coach') { G.fixRoster(t); if ((G.ai(t) ? G.room(t, y) : G.space(t, y)) < 0) { G.capFix(t, y, 0); G.fixRoster(t); } }
 };
 // What would the AI team want added? Tries the user's picks first, then players.
-G.counter = (t, gets, gives, ut) => {
+G.sweeten = (t, gets, gives, ut) => {
   const j = G.judge(t, gets, gives); if (j.ok) return { ok: 1 }; if (j.room < 0 && -j.room > G.flex(t) * .85) return { no: j.why[0] }; const pool = [...G.picksOf(ut).map(k => k.id), ...G.ros(ut).filter(p => p.ovr >= 68 && !p.inj && !p.ir).map(p => p.i)].filter(a => !gets.includes(a)); let best = null;
   const tryIt = add => { const q = G.judge(t, gets.concat(add), gives); if (q.ok) { const c = sum(add, a => typeof a === 'string' ? G.pickV(G.asset(a)) : Math.max(0, G.pv(S.P[a])) * 1.05); if (!best || c < best.c) best = { add, c }; } };
   for (const a of pool) tryIt([a]); if (!best) { const pk = G.picksOf(ut).map(k => k.id).filter(a => !gets.includes(a)).slice(0, 14); for (let i = 0; i < pk.length; i++) for (let k = i + 1; k < pk.length; k++) tryIt([pk[i], pk[k]]); if (!best) for (let i = 0; i < Math.min(7, pk.length); i++) for (let k = i + 1; k < Math.min(9, pk.length); k++) for (let m = k + 1; m < pk.length; m++) tryIt([pk[i], pk[k], pk[m]]); }
@@ -196,10 +224,10 @@ G.shop = (want, ut) => Object.keys(S.T).filter(t => t !== ut).map(t => G.offerFo
 // AI teams dealing with each other, and calling you
 G.need = t => { const o = {}; for (const pos of POS) { const l = G.ros(t).filter(p => p.pos === pos).sort((a, b) => b.ovr - a.ovr), n = STARTERS[pos], w = pos === 'QB' ? 2.2 : ['K', 'P', 'RB', 'C'].includes(pos) ? .5 : 1; o[pos] = Math.max(0, 79 - avg(l.slice(0, n).concat(Array(Math.max(0, n - l.length)).fill({ ovr: 55 })), p => p.ovr)) * w + Math.max(0, MINP[pos] - l.length) * 5; } return o; };
 G.aiTrades = n => {
-  const all = Object.keys(S.T).filter(t => t !== G.ut() || S.U.mode === 'coach'), buy = G.shuffle(all.filter(t => ['contend', 'push'].includes(S.T[t].dir))), sell = G.shuffle(all.filter(t => ['tank', 'rebuild'].includes(S.T[t].dir))); let done = 0;
+  G.tblock(); const all = Object.keys(S.T).filter(t => t !== G.ut() || S.U.mode === 'coach'), buy = G.shuffle(all.filter(t => ['contend', 'push'].includes(S.T[t].dir))), sell = G.shuffle(all.filter(t => ['tank', 'rebuild'].includes(S.T[t].dir))); let done = 0;
   for (const b of buy) {
     if (done >= n) break; const nd = G.need(b), ps = Object.keys(nd).sort((x, y) => nd[y] - nd[x]).slice(0, 3); let c = [];
-    for (const s of sell) for (const p of G.ros(s)) if (ps.includes(p.pos) && p.ovr >= 76 && !p.inj && !p.ir && !(p.pos === 'QB' && p.ovr > 80) && (G.age(p) >= 26 || p.req) && G.ntcOk(p, b)) c.push(p); c = c.sort((x, y) => (G.expiring(y) ? 4 : 0) + y.ovr - (G.expiring(x) ? 4 : 0) - x.ovr).slice(0, 6);
+    for (const s of sell) for (const p of G.ros(s)) if (ps.includes(p.pos) && p.ovr >= 76 && !p.inj && !p.ir && !(p.pos === 'QB' && p.ovr > 80) && (G.age(p) >= 26 || p.req) && G.ntcOk(p, b)) c.push(p); c = c.sort((x, y) => (G.onBlock(y) ? 5 : 0) + (G.expiring(y) ? 4 : 0) + y.ovr - (G.onBlock(x) ? 5 : 0) - (G.expiring(x) ? 4 : 0) - x.ovr).slice(0, 6);
     for (const p of c) { const cost = Math.max(G.pv(p, p.t) * G.core(p, p.t), G.mktV(p, p.t) * .8) * 1.06 + sum(G.deadTr(p, G.capY())) / G.cap(G.capY()) * 500, w = G.pv(p, b); if (w < cost * 1.02) continue; const pk = G.picksOf(b).filter(k => { const v = G.pickV(k, S.T[p.t].dir); return v >= cost && G.pickV(k, S.T[b].dir) <= w * 1.05; }).sort((x, y) => G.pickV(x) * (1 + (x.y - G.draftY()) * .45) - G.pickV(y) * (1 + (y.y - G.draftY()) * .45))[0]; if (!pk) continue; const j = G.judge(p.t, [pk.id], [p.i]), j2 = G.judge(b, [p.i], [pk.id]); if (j.gap <= 15 && j2.room > -G.flex(b) * .75) { G.trade(b, p.t, [pk.id], [p.i], 1); done++; break; } }
   }
 };
