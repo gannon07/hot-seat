@@ -167,12 +167,16 @@ G.minCon = (p, yrs = 1, y0 = S.year) => { const y = []; for (let i = 0; i < yrs;
 // share of this year's salary already paid out
 G.paid = y => y > S.year ? 0 : y < S.year ? 1 : S.phase === 'week' ? clamp((S.week - 1) / 18, 0, 1) : ['playoffs', 'end', 'staff', 'resign'].includes(S.phase) ? 1 : 0;
 G.inCost = (p, y) => { const r = G.row(p, y); return r ? (r[1] + r[3]) * (1 - G.paidP(p, y)) : 0; };   // what a new team would owe
+// After June 1 (camp on), a cut or trade leaves only this year's bonus on this year's cap. The rest lands next year.
+G.postJ = y => y === S.year && ['camp', 'pre', 'week', 'playoffs'].includes(S.phase);
+G.deadSum = (p, y = S.year) => { const [a, b] = G.dead(p, y); return a + b; };
 G.dead = (p, y = S.year, j1 = false) => {                        // cut cost: [this year, next year]
-  if (!p.con) return [0, 0]; let a = 0, b = 0;
+  if (!p.con) return [0, 0]; let a = 0, b = 0; if (G.postJ(y)) j1 = true;
   for (const r of p.con.y) if (r[0] >= y) { if (j1 && r[0] > y) b += r[2]; else a += r[2]; a += r[5] ? 0 : Math.max(r[4], Math.round((r[1] + r[3]) * G.paidP(p, r[0]))); }
   return [a, b];
 };
-G.deadTrade = (p, y = S.year) => sum((p.con ? p.con.y : []).filter(r => r[0] >= y), r => r[2] + Math.round((r[1] + r[3]) * G.paidP(p, r[0])));
+G.deadTr = (p, y = S.year) => { let a = 0, b = 0; for (const r of p.con ? p.con.y : []) if (r[0] >= y) { if (r[0] > y && G.postJ(y)) b += r[2]; else a += r[2]; a += Math.round((r[1] + r[3]) * G.paidP(p, r[0])); } return [a, b]; };       // what a trade leaves behind: [this year, next year]
+G.deadTrade = (p, y = S.year) => G.deadTr(p, y)[0];
 G.used = (t, y = S.year) => {
   const hits = G.ros(t).map(p => G.hit(p, y)).sort((a, b) => b - a), off = !['pre', 'week', 'playoffs', 'end'].includes(S.phase) && y === S.year || y > S.year;
   const top = off ? hits.slice(0, 51) : hits; const x = S.T[t]; return sum(top) + (x.dead[y] || 0);
