@@ -64,7 +64,7 @@ G.gm = () => S.U.mode === 'gm' && !!S.U.team;
 G.full = t => { const x = S.T[t]; return x.city + ' ' + x.nick; };
 G.absw = () => (S.year - START - (['fa', 'scout', 'draft', 'camp'].includes(S.phase) ? 1 : 0)) * 60 + (S.phase === 'week' ? S.week : ({ pre: 0, playoffs: 19 + (S.pr || 0), end: 24, staff: 25, resign: 27, fa: 29, scout: 33, draft: 36, camp: 38, out: 5 })[S.phase] || 0);
 G.last = n => { const a = n.split(' '); return /^(Jr\.?|Sr\.?|II|III|IV|V)$/.test(a[a.length - 1]) && a.length > 2 ? a[a.length - 2] : a[a.length - 1]; };
-G.money = k => { if (!Math.round(k)) return '$0'; const a = Math.abs(k), s = k < 0 ? '-' : ''; return a >= 1000 ? s + '$' + (a / 1000).toFixed(a >= 99950 ? 0 : 1) + 'M' : s + '$' + Math.round(a) + 'K'; };
+G.money = k => { if (!Math.round(k)) return '$0'; const a = Math.abs(k), s = k < 0 ? '-' : ''; return a >= 1000 ? s + '$' + (a / 1000).toFixed(a >= 99950 ? 0 : a < 2995 ? 2 : 1) + 'M' : s + '$' + Math.round(a) + 'K'; };
 G.news = (txt, tag = 'League', big = 0) => { S.news.unshift({ y: S.year, w: S.phase === 'week' ? S.week : S.phase, t: txt, g: tag, b: big }); if (S.news.length > 160) S.news.length = 160; };
 G.diff = () => (S.U.diff - 50) / 50;                           // -1 forgiving .. +1 brutal
 
@@ -158,7 +158,10 @@ G.power = () => Object.keys(S.T).map(t => ({ t, ...G.str(t) })).sort((a, b) => b
 // ---------- contracts (thousands) ----------
 // con.y rows: [year, base, proration, other bonus, guaranteed part of base, void]
 G.cap = y => { if (!S.cap[y]) { let k = Math.max(...Object.keys(S.cap).map(Number)); while (k < y) { S.cap[k + 1] = Math.round(S.cap[k] * (1.055 + ((k * 7) % 5) * .006) / 100) * 100; k++; } } return S.cap[y]; };
-G.minSal = (ex, y = S.year) => Math.round((885 + Math.min(ex, 7) * 65 + (ex > 0 ? 60 : 0)) * Math.pow(G.cap(y) / G.cap(START), .85));
+// Real league minimums by seasons played: the 2026 ladder, up $45,000 a year through 2030, then growing with the cap.
+G.minSal = (ex, y = S.year) => { const b = [885, 1005, 1075, 1145, 1215, 1215, 1215, 1300][clamp(ex, 0, 7)]; return y <= 2030 ? b + 45 * (y - 2026) : Math.round((b + 180) * Math.pow(G.cap(y) / G.cap(2030), .85)); };
+G.minYrs = (p, yrs, y0 = S.year) => Array.from({ length: yrs }, (_, i) => G.minSal(p.ex + Math.max(0, y0 + i - S.year), y0 + i));     // his minimum in each year of a deal
+G.minAvg = (p, yrs, y0 = S.year) => Math.ceil(sum(G.minYrs(p, yrs, y0)) / yrs);
 G.row = (p, y) => p.con && p.con.y.find(r => r[0] === y);
 G.hit = (p, y = S.year) => { const r = G.row(p, y); return r ? r[1] + r[2] + r[3] : 0; };
 G.yrsLeft = (p, y = S.year) => p.con ? Math.max(0, p.con.end - y + 1) : 0;
@@ -200,14 +203,16 @@ G.tagCost = (pos, y = S.year) => {
 };
 // Build a veteran deal. shape: 'flat' | 'even' (rises a little) | 'back' | 'front'; bonus = signing bonus share of total; voids = void years added
 G.makeCon = (p, yrs, apy, o = {}) => {
-  const y0 = o.y0 || S.year, total = apy * yrs, gp = clamp(o.gtd ?? .45, 0, 1), voids = o.voids || 0;
-  let bonus = Math.round(total * clamp(o.bonus ?? gp * .6, 0, .7)); const n = Math.min(5, yrs + voids), pr = Math.round(bonus / n);
+  const y0 = o.y0 || S.year, mn = G.minYrs(p, yrs, y0), ms = sum(mn), total = Math.max(Math.round(apy * yrs), ms), gp = clamp(o.gtd ?? .45, 0, 1), voids = o.voids || 0;
+  // no salary can be under the minimum, so a small deal has less room for a bonus
+  let bonus = Math.min(total - ms, Math.round(total * clamp(o.bonus ?? gp * .6, 0, .7))); const n = Math.min(5, yrs + voids), pr = Math.round(bonus / n);
   const w = []; for (let i = 0; i < yrs; i++) w.push(o.shape === 'flat' ? 1 : o.shape === 'front' ? yrs - i * .55 : o.shape === 'back' ? 1 + i * .75 : 1 + i * .22);
-  const cash = total - bonus, tw = sum(w), y = [];
-  for (let i = 0; i < yrs; i++) y.push([y0 + i, Math.max(G.minSal(p.ex + i, y0 + i), Math.round(cash * w[i] / tw)), i < n ? pr : 0, 0, 0, 0]);
+  const y = [], sal = mn.slice(), at = new Set(); let left = total - bonus;      // share the salary out by shape, holding any year that would fall under the minimum at it
+  for (let k = 0; k <= yrs; k++) { const o2 = w.map((_, i) => i).filter(i => !at.has(i)), t2 = sum(o2, i => w[i]), c2 = left - sum([...at], i => mn[i]), lo = o2.filter(i => c2 * w[i] / t2 < mn[i]); if (lo.length) { lo.forEach(i => at.add(i)); continue; } let r = c2; o2.forEach((i, z) => { sal[i] = z === o2.length - 1 ? r : Math.round(c2 * w[i] / t2); r -= sal[i]; }); break; }
+  for (let i = 0; i < yrs; i++) y.push([y0 + i, sal[i], i < n ? pr : 0, 0, 0, 0]);
   for (let i = 0; i < voids && yrs + i < 5; i++) y.push([y0 + yrs + i, 0, pr, 0, 0, 1]);
   let g = Math.max(0, total * gp - bonus); for (const r of y) { if (r[5]) continue; const q = Math.min(g, r[1]); r[4] = Math.round(q); g -= q; }
-  return { s: y0, end: y0 + yrs - 1, apy: Math.round(apy), tp: 'vet', g: Math.round(total * gp), y };
+  return { s: y0, end: y0 + yrs - 1, apy: Math.round(total / yrs), tp: 'vet', g: Math.round(total * gp), y };
 };
 G.extend = (p, con) => {                                        // new years appended after current deal, bonus spread from now
   const cur = p.con; if (!cur || cur.end < S.year) { p.con = con; return; }   // an expiring deal still owes this season and any void years
