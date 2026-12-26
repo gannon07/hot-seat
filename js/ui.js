@@ -48,7 +48,7 @@ const open_ = h => {
   }
   k.innerHTML = `<button class="close" data-a="close" aria-label="Close">×</button>${h}`; if (!d.open) d.showModal(); k.scrollTop = 0;
 };
-A.close = () => { UI.pl = null; UI.cc = 0; $('#dlg').close(); render(); };
+A.close = () => { const b = UI.dlgR === playerDlg && UI.bk; UI.bk = null; UI.pl = null; UI.cc = 0; if (b) { const k = $('#dlg .sheet'); UI.dlgR = null; k.innerHTML = b.h; k.scrollTop = b.y; return; } $('#dlg').close(); render(); };
 const commit = () => { Save.later(); render(); };
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = A[b.dataset.a]; if (f) { if (b.tagName === 'A') e.preventDefault(); f(b.dataset.x, b); } });
