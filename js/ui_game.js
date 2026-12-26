@@ -1,16 +1,31 @@
 // Game day: scoreboard, drive tracker, play feed, decisions, other scores.
 let GM = null;
-A.kick = () => gate(() => { const l = G.gm() ? G.irReady(S.U.team).filter(p => p.ir.ask !== S.week) : []; l.length ? irDlg() : preKick(); });
+// Last look before kickoff: the game rolls straight into the next week, so everything for this one has to be done first
+const PRAC = { light: 'Light', normal: 'Normal', hard: 'Physical' }, FOC = { balanced: 'Everyone', offense: 'Offense', defense: 'Defense', situational: 'Situations', young: 'Young players' };
+A.kick = () => gate(() => readyDlg(), false);
+const readyDlg = () => {
+  if (G.ready().length) return toast(G.ready()[0]); const x = G.myGame(); if (!x || x.done) return adv_(); UI.pl = null; UI.dlgR = readyDlg; const U = S.U, t = U.team, po = S.phase === 'playoffs', o = x.a === t ? x.h : x.a, open = openItems(), ps = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  if (G.gm()) {
+    const ir = G.irReady(t); if (ir.length) open.push([`${ir.length > 1 ? `${ir.length} players are` : `${ir[0].n} is`} healthy on injured reserve`, `Activate ${ir.length > 1 ? 'them' : 'him'} to play this week.`, 'Look', 'irOpen', '']);
+    const n = 53 - G.nAct(t); if (n > 0) open.push([ps(n, 'open roster spot'), `You have ${53 - n} of 53.`, 'Free agents', 'go', 'fa']);
+  }
+  if (G.picksGd(t)) { const sh = G.shorts(t); if (sh.length) open.push([`Short at ${sh.map(p => PN[p]).join(' and ')}`, 'You do not have enough healthy starters.', 'Look', 'shOpen', '']); }
+  const seen = S.seenPlan && S.seenPlan.o === o && S.seenPlan.w === S.week && S.seenPlan.y === S.year, el = G.picksGd(t) ? G.els(t) : [], row = (a, b) => `<div class="row" style="min-height:42px"><span class="x mut">${a}</span><b style="text-align:right">${b}</b></div>`;
+  open_(`<div class="pad"><h2 style="padding-right:50px">Done planning for the ${esc(S.T[o].nick)}?</h2><p class="mut" style="margin-top:8px">${po ? 'After the game you move on to the next round' : S.week >= 18 ? 'After the game the regular season is over' : `After the game you go straight to week ${S.week + 1}`}, so finish anything for this week first.</p>
+  ${open.length ? `<h4 style="margin-top:16px">Still open</h4>${open.map(i => `<div class="row"><div class="x"><b>${esc(i[0])}</b><div class="sm mut">${esc(i[1])}</div></div>${i[2] ? btn(i[2], i[3], i[4], 's') : ''}</div>`).join('')}` : ''}
+  <h4 style="margin-top:16px">Your plan this week</h4>${seen ? '' : '<p class="w" style="margin:4px 0">You have not opened the game plan this week. These carried over.</p>'}${U.role !== 'dc' ? row('Offense', esc(OPLAN[U.plan.off]?.n || '')) : ''}${U.role !== 'oc' ? row('Defense', esc(DPLAN[U.plan.def]?.n || '')) : ''}${row('Practice', PRAC[U.prac] || 'Normal')}${row('Extra time', FOC[U.focus] || 'Everyone')}${G.picksGd(t) ? row('Elevated', el.length ? el.map(i => esc(S.P[i].n)).join(', ') : 'Nobody') : ''}${U.m.fatigue > 55 && U.prac !== 'light' ? `<p class="w" style="margin-top:8px">Fatigue is ${Math.round(U.m.fatigue)}. A light practice week would bring it down.</p>` : ''}
+  <div class="btns" style="margin-top:18px">${btn('Kick off', 'kick2', '', 'p')}${btn('Game plan', 'go', 'plan')}${btn('Not yet', 'close', '')}</div></div>`);
+};
+A.irOpen = () => irDlg(); A.shOpen = () => shortDlg();
 // Before kickoff: somebody is healthy and still on injured reserve
-const irDlg = () => { const l = G.irReady(S.U.team); UI.dlgR = irDlg; open_(`<div class="pad"><h2 style="padding-right:50px">${l.length ? `${l.length > 1 ? `${l.length} players are` : `${esc(l[0].n)} is`} healthy on injured reserve` : 'You are set'}</h2>${l.length ? `<p class="mut" style="margin-top:8px">Activate ${l.length > 1 ? 'them' : 'him'} to play this week. You have ${G.irLeft(S.U.team)} return${G.irLeft(S.U.team) === 1 ? '' : 's'} left.</p>${l.map(irRow).join('')}${irFull()}` : ''}<div class="btns" style="margin-top:18px">${btn(l.length ? 'Play without ' + (l.length > 1 ? 'them' : 'him') : 'Kick off', 'irSkip', '', 'p')}${l.length && irFull() ? btn('Open roster', 'go', 'roster', 's') : ''}${btn('Not yet', 'close', '', 's')}</div></div>`); };
-A.irSkip = () => { for (const p of G.irReady(S.U.team)) p.ir.ask = S.week; UI.dlgR = null; $('#dlg').close(); preKick(); };
-const preKick = () => (() => G.picksGd(S.U.team) && G.shorts(S.U.team).length ? shortDlg() : kick_())();
+const irDlg = () => { const l = G.irReady(S.U.team); UI.dlgR = irDlg; open_(`<div class="pad"><h2 style="padding-right:50px">${l.length ? `${l.length > 1 ? `${l.length} players are` : `${esc(l[0].n)} is`} healthy on injured reserve` : 'You are set'}</h2>${l.length ? `<p class="mut" style="margin-top:8px">Activate ${l.length > 1 ? 'them' : 'him'} to play this week. You have ${G.irLeft(S.U.team)} return${G.irLeft(S.U.team) === 1 ? '' : 's'} left.</p>${l.map(irRow).join('')}${irFull()}` : ''}<div class="btns" style="margin-top:18px">${btn('Back', 'irSkip', '', 'p')}${l.length && irFull() ? btn('Open roster', 'go', 'roster', 's') : ''}</div></div>`); };
+A.irSkip = () => readyDlg();
 const PN = { QB: 'quarterback', RB: 'running back', WR: 'receiver', TE: 'tight end', OT: 'tackle', OG: 'guard', C: 'center', EDGE: 'edge rusher', DT: 'defensive tackle', LB: 'linebacker', CB: 'corner', S: 'safety', K: 'kicker', P: 'punter' };
 // Not enough healthy starters somewhere: ask before kickoff
 const shortDlg = () => {
   const t = S.U.team, sh = G.shorts(t), el = G.els(t), full = el.length >= EL_GAME; UI.dlgR = shortDlg;
   open_(`<div class="pad"><h2 style="padding-right:50px">${sh.length ? 'You are short on starters' : 'You are set'}</h2>${sh.map(pos => { const n = G.healthy(t, pos, el), c = G.pss(t).filter(p => p.pos === pos && G.elOk(p) && !el.includes(p.i)).sort((a, b) => b.ovr - a.ovr).slice(0, 4); return `<h4 style="margin-top:16px">${n ? `Only ${n}` : 'No'} healthy ${PN[pos]}${n === 1 ? '' : 's'}. You start ${STARTERS[pos]}.</h4>${full ? `<p class="sm mut">You have already elevated ${EL_GAME}.</p>` : c.length ? c.map(p => `<div class="row"><div class="x"><b>${esc(p.n)}</b><div class="sm mut">${p.pos}, ${elNote(p)}</div></div>${ovr(p.ovr)}${btn('Elevate', 'elev', p.i, 's')}</div>`).join('') : `<p class="sm mut">Nobody on your practice squad can fill in there.</p>`}`; }).join('')}${sh.length ? `<p class="sm mut" style="margin-top:14px">Without help, someone plays out of position.</p>` : ''}
-  <div class="btns" style="margin-top:18px">${btn(sh.length ? 'Play anyway' : 'Kick off', 'kick2', '', 'p')}${sh.length && G.gm() ? btn('Free agents', 'go', 'fa', 's') : ''}${btn('Not yet', 'close', '', 's')}</div></div>`);
+  <div class="btns" style="margin-top:18px">${btn('Back', 'irSkip', '', 'p')}${sh.length && G.gm() ? btn('Free agents', 'go', 'fa', 's') : ''}${btn('Not yet', 'close', '', 's')}</div></div>`);
 };
 A.kick2 = () => { UI.dlgR = null; $('#dlg').close(); kick_(); };
 const kick_ = () => {
@@ -30,7 +45,7 @@ A.gend = () => { clearTimeout(GM.tm); GM.dec = null; const g = GM.g; if (g.wait)
 A.gtab = v => { GM.tab = v; paintG(); };
 const finG = () => { if (GM.set) return; GM.set = 1; const g = GM.g; GM.box = { [g.away]: snap(g, g.away), [g.home]: snap(g, g.home) }; G.afterGame(g); Save.now(); paintG(); };
 const snap = (g, t) => { const b = G.top(g, t), f = l => l.map(p => ({ n: p.n, pos: p.pos, s: G.statline(p.gs, p.pos) })); return [...f(b.pass), ...f(b.rush), ...f(b.rec), ...f(b.def)].filter((x, i, a) => a.findIndex(y => y.n === x.n) === i); };
-A.gleave = () => { const r = G.endWeek(); GM = null; UI.v = 'home'; if (r === 'fired') firedDlg(); else if (r === 'end' || r === 'legacy') after(); commit(); scrollTo(0, 0); };
+A.gleave = () => { const r = G.endWeek(); GM = null; UI.v = 'home'; if (r === 'fired') firedDlg(); else if (r === 'end' || r === 'legacy') after(); commit(); scrollTo(0, 0); psNote(); };
 function field(g) {
   const W = 1200, H = 420, L = 100, X = y => L + y * 10, t = g.pos || g.away, hp = t === g.home; const px = y => X(hp ? y : 100 - y), ac = TC(g.away), hc = TC(g.home); const yl = g.yl, fd = Math.min(100, yl + g.dist), d = g.dr; let s = '';
   for (let i = 0; i < 10; i++) s += `<rect x="${X(i * 10)}" y="0" width="100" height="${H}" fill="${i % 2 ? '#226a3f' : '#1e6139'}"/>`; for (let i = 0; i <= 20; i++) s += `<line x1="${X(i * 5)}" x2="${X(i * 5)}" y1="0" y2="${H}" stroke="#fff" stroke-opacity="${i % 2 ? .22 : .6}" stroke-width="2"/>`; for (let i = 1; i < 100; i++) if (i % 5) for (const y of [8, 150, 262, H - 20]) s += `<line x1="${X(i)}" x2="${X(i)}" y1="${y}" y2="${y + 12}" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>`;
