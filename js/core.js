@@ -69,7 +69,7 @@ G.news = (txt, tag = 'League', big = 0) => { S.news.unshift({ y: S.year, w: S.ph
 G.diff = () => (S.U.diff - 50) / 50;                           // -1 forgiving .. +1 brutal
 
 // ---------- roster moves ----------
-G.place = (p, t) => { G.unplace(p); p.t = t; p.ps = 0; if (t !== 'FA' && t !== 'RET') { S.R[t].push(p.i); if (p.trd) p.trd = p.trd.filter(e => e[0] !== t); G.slot(p, t); } };
+G.place = (p, t) => { G.unplace(p); p.t = t; p.ps = 0; p.pk = 0; if (t !== 'FA' && t !== 'RET') { S.R[t].push(p.i); if (p.trd) p.trd = p.trd.filter(e => e[0] !== t); G.slot(p, t); } };
 // put a new man on the depth chart behind everyone at least as good, without touching the order you set
 G.slot = (p, t) => { const d = S.T[t] && S.T[t].dep; if (!d || p.ir) return; const l = d[p.pos] = d[p.pos] || []; if (l.includes(p.i)) return; const k = l.findIndex(i => S.P[i] && S.P[i].ovr < p.ovr); k < 0 ? l.push(p.i) : l.splice(k, 0, p.i); };
 G.unplace = p => { if (p.ir) p.ir = 0; if (p.wv) p.wv = 0; if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };

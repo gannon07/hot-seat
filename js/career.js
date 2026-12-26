@@ -58,6 +58,7 @@ G.rollEvents = (n, when) => {
   return out;
 };
 G.resolve = (inst, k) => {
+  if (inst.id === '_ps') return G.psAns(inst, k);
   const e = EVENTS.find(z => z.id === inst.id); if (!e) return { x: '', d: [] }; const p = inst.pi ? (inst.co ? S.C[inst.pi] : S.P[inst.pi]) : null, c = G.ctx(p), ch = e.choices[k] || e.choices[0]; const o = G.wpick(ch.out, z => { try { return typeof z.w === 'function' ? z.w(c) : z.w ?? 1; } catch (x) { return 1; } }) || ch.out[0]; S.U.ev++; const d = G.fx(o.fx || {}, p, inst.co); return { x: G.fill(typeof o.text === 'function' ? o.text(c) : o.text, p), d };
 };
 G.meter = (k, v) => { const m = S.U.m; const o = m[k] || 0; if (v < 0 && k !== 'fatigue') v *= 1 + G.diff() * .22; if (v > 0 && k !== 'fatigue' && o > 80) v *= .55; m[k] = k === 'scout' ? clamp(o + v, -10, 20) : clamp(o + v, 0, 100); };
@@ -72,7 +73,7 @@ G.xpUp = () => { const U = S.U, up = []; for (const k in U.xp) { const need = 5 
 // ---------- weeks ----------
 G.beginWeek = () => {
   const U = S.U; if (!U.team) return; U.prepO = U.prepD = 0; U.injRisk = 0; S.U.done = 0; const by = S.phase === 'week' && !G.gameOf(U.team); const po = S.phase === 'playoffs'; if (po && !S.pg.some(g => g.a === U.team || g.h === U.team)) { S.inbox = []; return; }
-  if (S.scouted !== undefined) delete S.scouted; S.inbox = G.rollEvents(by ? 2 : 2 + (G.r() < .4 ? 1 : 0) + (G.r() < .12 ? 1 : 0), by ? 'bye' : po ? 'playoffs' : 'week'); if (by && S.inbox.length < 2) S.inbox.push(...G.rollEvents(1, 'week'));
+  if (S.scouted !== undefined) delete S.scouted; S.inbox = G.rollEvents(by ? 2 : 2 + (G.r() < .4 ? 1 : 0) + (G.r() < .12 ? 1 : 0), by ? 'bye' : po ? 'playoffs' : 'week'); if (by && S.inbox.length < 2) S.inbox.push(...G.rollEvents(1, 'week')); { const e = G.psEv(); if (e) S.inbox.unshift(e); }
   S.offers = (S.offers || []).filter(o => G.offLive(o)); if (G.gm() && G.canTrade()) { const n = S.phase === 'week' && S.week >= G.deadline - 1 ? 3 : 1; for (let i = 0; i < n; i++) if (G.r() < (n > 1 ? .7 : .3)) { const o = G.aiOffers(); if (o && !S.offers.some(z => z.wants[0] === o.wants[0])) S.offers.push({ ...o, w: S.week }); } }
 };
 G.offLive = o => o.y === S.year && S.T[o.t] && o.gives.every(a => { const x = G.asset(a); return x && x.t === o.t && !x.used; }) && o.wants.every(a => { const x = G.asset(a); return x && x.t === G.ut(); }) && G.canTrade() && (o.w === undefined || S.phase !== 'week' || S.week - o.w < 2) && G.judge(o.t, o.wants, o.gives).ok;
@@ -91,7 +92,7 @@ G.ranks = () => { const l = Object.keys(S.T); l.slice().sort((a, b) => S.T[b].pf
 G.endWeek = () => {                                              // everyone else plays, then move on
   const U = S.U; const rest = G.gamesNow().filter(g => !g.done); if (S.phase === 'week') { const cl0 = S.week > 8 ? S.cl || {} : {}; G.wvClear(); G.simWeek(rest); if (S.week > 8) { G.clNews(cl0); S.cl = { ...G.clinch() }; } G.ranks(); G.powerUpdate(); G.tick(); for (const t in S.T) { const T = S.T[t]; T.mo = clamp(T.mo + (T.stk > 0 ? 1.4 : -1.4) + (57 - T.mo) * .12, 25, 85); if (S.week >= 3) T.dir = G.direction(t); if (G.ai(t)) G.fixRoster(t); else { G.auto(t, true); } }
     if (U.team && !G.gameOf(U.team)) { U.m.fatigue = clamp(U.m.fatigue - 18, 0, 100); G.meter('morale', 1); } else if (U.team) U.m.fatigue = clamp(U.m.fatigue + 3.2, 0, 100); if (U.team) { for (const k of ['morale', 'staff', 'media', 'fans']) U.m[k] += (56 - U.m[k]) * .045; U.m.culture += (54 - U.m.culture) * .012; U.m.owner += (55 - U.m.owner) * .012; }
-    if (S.week % 6 === 0) G.midGrow(); G.aiSignings(); if (S.week <= G.deadline) G.aiTrades(S.week === G.deadline ? 9 : S.week === G.deadline - 1 ? 4 : G.r() < .4 ? 1 : 0); G.fillPS(1); for (const t in S.T) if (G.ai(t) && G.room(t) < 0) { G.capFix(t, S.year, 0); if (G.nAct(t) < 53) G.fixRoster(t); } if (S.week === G.deadline + 1) G.news('The trade deadline has passed.', 'League'); S.week++; if (S.week > 18) { G.startPlayoffs(); }
+    if (S.week % 6 === 0) G.midGrow(); G.aiSignings(); if (S.week <= G.deadline) G.aiTrades(S.week === G.deadline ? 9 : S.week === G.deadline - 1 ? 4 : G.r() < .4 ? 1 : 0); G.fillPS(1); for (const t in S.T) if (G.ai(t) && G.room(t) < 0) { G.capFix(t, S.year, 0); if (G.nAct(t) < 53) G.fixRoster(t); } if (S.week === G.deadline + 1) G.news('The trade deadline has passed.', 'League'); S.week++; if (S.week > 18) { G.startPlayoffs(); } else { G.psRaid(); G.fillPS(1); }
     if (U.team && U.role === 'hc' && S.phase === 'week' && S.week > 9 && U.hot >= 95 && U.yrs > 0 && G.r() < .22) { G.fired('mid'); return 'fired'; } G.beginWeek(); return S.phase;
   }
   G.simPlayoffs(rest); G.tick(); for (const x of S.pg) for (const t of [x.a, x.h]) if (G.ai(t)) G.fixRoster(t); return G.nextRound();
