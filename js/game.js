@@ -161,9 +161,12 @@ const fgP = (o, dist, w) => clamp(1 / (1 + Math.exp(-(5.35 - .083 * dist + (o.u.
 const CALL4 = [[35, [[22, 0], [4, 0], [1, 0], [1.5, 0], [1, 0]]], [45, [[63, 0], [14, 0], [7, 0], [2, 0], [1, 0]]], [55, [[89, 1], [52, 0], [24, 1], [10, 0], [3, 1]]], [63, [[96, 3], [80, 10], [65, 17], [27, 30], [4, 33]]], [80, [[82, 18], [46, 54], [28, 72], [7, 93], [2, 98]]], [95, [[87, 13], [45, 55], [16, 84], [3, 97], [1, 99]]], [100, [[94, 6], [68, 32], [29, 71], [10, 90], [4, 96]]]];
 // Extra push to go for it when trailing in the fourth quarter outside field goal range, by time left: down 1-3, 4-8, 9-16, 17+
 const PUSH4 = [[120, [6.2, 9, 9, 5.8]], [180, [4.2, 4.6, 9, 4.8]], [240, [3.4, 3, 7.4, 5.2]], [300, [.6, 2, 5.8, 4.2]], [420, [1.6, 2.4, 4.4, 4.2]], [600, [.9, .4, 2.6, 3.1]], [901, [.3, .9, 2.1, 3.3]]];
+// And in the first three quarters, by the score: [margin up to, push outside field goal range, push inside it]. Real plays, 2022 to 2026.
+const PUSH13 = { 1: [[-9, -.6, -.3], [-1, 0, -.25], [99, -.55, -.2]], 2: [[-21, 1.2, 2.4], [-17, 1.2, .5], [-14, .6, 1], [-9, .4, .2], [-1, .15, .1], [0, -.3, -.3], [8, -.5, .1], [16, -1, 0], [99, -1.5, -.25]], 3: [[-28, 2.6, 4.2], [-21, 2.1, 3.6], [-17, 1.5, 2.2], [-14, .8, 1.6], [-9, .8, .35], [-1, .2, .1], [0, -.6, -.75], [8, -.6, -.55], [16, -.7, -.5], [99, -1.5, -.3]] };
 const lgt = p => Math.log(p / (1 - p)), unl = x => 1 / (1 + Math.exp(-x));
 function coachCall(g, f, pg, ag) {
   const d = lead(g, g.pos), c = g.clk, n = g.dist, row = CALL4.find(x => g.yl <= x[0])[1][n <= 1 ? 0 : n <= 2 ? 1 : n <= 4 ? 2 : n <= 7 ? 3 : 4], can = f <= 62 && pg > .3; let go = row[0] / 100, fg = row[1] / 100;
+  if (g.q <= 3 && !(g.q === 2 && c <= 60)) { const k = PUSH13[g.q].find(z => d <= z[0])[g.yl >= 63 ? 2 : 1], g0 = go; go = unl(lgt(clamp(go, .01, .985)) + k); fg = g0 < 1 ? fg / (1 - g0) * (1 - go) : 0; }
   if (g.q === 4 && d < 0) {
     if (f <= 57 && can) {                                       // in range: chasing a touchdown, or taking the points
       if (d >= -3) go = c < 120 ? (n <= 1 && c > 40 ? .3 : 0) : Math.min(go, n <= 1 ? .6 : .15);
@@ -175,7 +178,7 @@ function coachCall(g, f, pg, ag) {
       if (d >= -3 && c < 130 && can) return 'fg'; if (d >= -16 && c < 75) return 'go'; const i = d >= -3 ? 0 : d >= -8 ? 1 : d >= -16 ? 2 : 3; go = unl(lgt(clamp(go, .012, .97)) + PUSH4.find(x => c <= x[0])[1][i]); fg = can && c > 120 ? Math.min(fg, 1 - go) : 0;
     }
   } else if (g.q === 4 && c < 420 && d <= 8) go *= g.yl <= 45 ? .55 : .7;       // protecting a lead or a tie late
-  if (go > .02 && go < .98) go = clamp(go + ag, 0, 1); const x = G.r(); if (x < go) return 'go'; if (!can) return 'punt'; return x < go + fg || g.yl > 68 ? 'fg' : 'punt';
+  if (go > .02 && go < .98) go = clamp(go + ag, 0, 1); g.pgo = go; const x = G.r(); if (x < go) return 'go'; if (!can) return 'punt'; return x < go + fg || g.yl > 68 ? 'fg' : 'punt';
 }
 // First to third down with the clock dying: how often coaches send the kicker out now. Down 9 to 11 they need the points and an onside kick, so they do it earlier.
 function kickEarly(g) {
@@ -186,10 +189,10 @@ function kickEarly(g) {
 }
 function fourth(g) {
   const t = g.pos, d = lead(g, t), o = g.S[t], f = 117 - g.yl, pg = fgP(o, f, g.cold), late = g.q === 4 && g.clk < 420; const conv = clamp(.66 - .052 * g.dist + (G.off(o.u) + o.bo - G.def(g.S[opp(g, t)].u) - g.S[opp(g, t)].bd) * .014, .08, .8);
-  const st = S.C[S.T[t].hc], ag = t === S.U.team ? 0 : ((st ? st.mgmt : 60) - 65) * .003; let call = coachCall(g, f, pg, ag); if (t === S.U.team && call === 'go' && g.q <= 3 && g.yl < 35) call = 'punt';
+  const st = S.C[S.T[t].hc], ag = t === S.U.team ? 0 : ((st ? st.mgmt : 60) - 65) * .003; g.pgo = 0; let call = coachCall(g, f, pg, ag); const hot = g.pgo >= .2 || call === 'go';
   if (g.q === 2 && g.clk < 12 && f <= 63) call = 'fg'; if (g.q >= 5 && d < 0) call = d >= -3 && f <= 56 ? 'fg' : 'go'; if (g.q >= 5 && d === 0) call = f <= 57 ? 'fg' : g.clk < 100 && g.yl > 35 ? 'go' : call === 'go' && g.yl < 50 ? 'punt' : call;
-  const close = Math.abs(d) <= 17, real = (g.dist <= 6 && g.yl >= 35) || (late && d < 0) || (f <= 60 && f >= 48);
-  if (isUser(g, 'o') && S.U.role === 'hc' && real && close && g.dec < 9 && !(late && d < 0 && call === 'go' && g.clk < 60)) {
+  const close = d <= 17, real = hot || (g.dist <= 6 && g.yl >= 35) || (late && d < 0) || (f <= 60 && f >= 48);
+  if (isUser(g, 'o') && S.U.role === 'hc' && real && (close || hot) && g.dec < 16 && !(late && d < 0 && call === 'go' && g.clk < 60)) {
     g.dec++; const op = [{ k: 'go', l: 'Go for it', h: `Staff says ${Math.round(conv * 100)}% to convert` }]; if (f <= 65) op.push({ k: 'fg', l: `Kick from ${f}`, h: `${last(o.u.k)} is about ${Math.round(pg * 100)}%` }); if (g.yl < 68) op.push({ k: 'punt', l: 'Punt', h: 'Make them drive the field' });
     g.wait = { type: 'decision', kind: 'fourth', title: `Fourth and ${g.yl + g.dist >= 100 ? 'goal' : g.dist} at the ${spot(g)}`, text: `${d === 0 ? 'Tied' : d > 0 ? `Up ${d}` : `Down ${-d}`}, ${mmss(g.clk)} left in the ${['', 'first', 'second', 'third', 'fourth', 'overtime'][Math.min(g.q, 5)]}.`, opts: op, def: call, conv }; return g.wait;
   }
