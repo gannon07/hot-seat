@@ -224,12 +224,16 @@ G.ntcOk = (p, to) => !p.con || !p.con.ntc || ['contend', 'push'].includes(S.T[to
 G.noBack = (p, t) => (p.trd || []).some(e => e[0] === t && G.capY() < e[1] + 2);
 G.noClaim = (p, t) => (p.trd || []).some(e => e[0] === t && G.capY() < e[1] + 2 && e[2] < 4);
 G.trdWk = ts => { for (const t of ts) for (const p of G.ros(t)) if (p.trd && !p.ps && !p.ir) for (const e of p.trd) e[2]++; };
+// what the user must clear to complete a deal: roster spots in season, and cap room. He does it as part of the trade, not before he can ask.
+G.tradeNeed = (u, ga, gb) => {
+  const y = G.capY(), pl = l => l.filter(x => typeof x !== 'string').map(i => S.P[i]), out = pl(ga), inn = pl(gb), sp = G.space(u, y) + sum(out, p => G.hit(p, y) - G.deadTrade(p, y)) - sum(inn, p => G.inCost(p, y));
+  return { spots: S.phase === 'week' && inn.length ? Math.max(0, G.nAct(u) - out.filter(p => !p.ir && !p.ps).length + inn.length - 53) : 0, cap: sp < 0 && sp < G.space(u, y) && S.phase !== 'resign' ? -sp : 0 };
+};
 G.tradeBlock = (a, b, ga, gb) => {                              // hard rule problems, or ''
   if (!G.canTrade()) return 'The trade deadline has passed.'; const y = G.capY();
   for (const [t, out, inn, o] of [[a, ga, gb, b], [b, gb, ga, a]]) {
     const po = out.filter(x => typeof x !== 'string').map(i => S.P[i]), pi = inn.filter(x => typeof x !== 'string').map(i => S.P[i]); for (const p of po) { if (G.noBack(p, o)) return `The ${S.T[o].nick} traded ${p.n} away, so they cannot trade for him again until two seasons pass. They could sign him if he is released.`; if (!G.ntcOk(p, o)) return `${p.n} has a no-trade clause and will not go to the ${S.T[o].nick}.`; if (p.con && p.con.s === S.year && p.con.tp === 'vet' && S.phase === 'fa' && p.newS) return `${p.n} only just signed.`; }
-    const sp = G.space(t, y) + sum(po, p => G.hit(p, y) - G.deadTrade(p, y)) - sum(pi, p => G.inCost(p, y)); if (sp < 0 && t === G.ut() && sp < G.space(t, y) && S.phase !== 'resign') return `You would be ${G.money(-sp)} over the cap. Restructure or cut someone first.`;
-    if (['week', 'pre'].includes(S.phase) && G.nAct(t) - po.filter(p => !p.ir).length + pi.length > 53 + (S.phase === 'pre' ? 0 : 0) && t === G.ut()) return 'You would be over 53 players. Send one back or cut someone first.';
+    if (t === G.ut()) { const c = G.tradeNeed(t, out, inn).cap; if (c && c > sum(G.act(t).filter(p => !out.includes(p.i)).map(p => Math.max(0, G.hit(p, y) - G.dead(p, y)[0])))) return `You would be ${G.money(c)} over the cap, more than you could clear with cuts.`; }
   } return '';
 };
 G.trade = (a, b, ga, gb, ai) => {
