@@ -231,7 +231,7 @@ G.restructure = (p, voids = 0, test = false) => {               // base to bonus
   p.con.rs = S.year; return sv;
 };
 G.cut = (p, j1 = false, quiet = false) => {
-  const t = p.t; if (!S.T[t]) return; const wc = G.ai(t) && !p.ps && G.wvRule(p) ? G.wvCon(p) : null; if (!p.ps) { const [a, b] = G.dead(p, S.year, j1); G.addDead(t, S.year, a); G.addDead(t, S.year + 1, b); if (a + b > 8000 || p.ovr >= 82) G.news(`${G.full(t)} release ${p.pos} ${p.n}.`, 'Transactions', p.ovr >= 82); if (t === G.ut() && !quiet) G.log('cut', p, t); }
+  const t = p.t; if (!S.T[t]) return; const wc = G.ai(t) && !p.ps && G.wvRule(p) ? G.wvCon(p) : null; G._wc = !p.ps && p.con ? { i: p.i, con: G.wvCon(p) } : null; if (!p.ps) { const [a, b] = G.dead(p, S.year, j1); G.addDead(t, S.year, a); G.addDead(t, S.year + 1, b); if (a + b > 8000 || p.ovr >= 82) G.news(`${G.full(t)} release ${p.pos} ${p.n}.`, 'Transactions', p.ovr >= 82); if (t === G.ut() && !quiet) G.log('cut', p, t); }
   G.unplace(p); p.t = 'FA'; p.ps = 0; p.con = null; p.req = 0; p.hold = 0; p.cb = [t, S.year]; if (wc) { p.wv = 1; (S.wv = S.wv || []).push({ i: p.i, from: t, con: wc }); }
 };
 G.log = (k, p, t, x = {}) => { S.txn.unshift({ y: S.year, w: S.phase === 'week' ? 'Week ' + S.week : S.phase, k, n: p ? p.n : '', pos: p ? p.pos : '', i: p ? p.i : 0, t, ...x }); if (S.txn.length > 250) S.txn.length = 250; };

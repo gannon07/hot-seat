@@ -259,11 +259,14 @@ G.capFix = (t, y, want = 0) => {
   // Out of moves: spread what is left of the dead money over the next three years, standing in for the reworked extensions a real team would sign.
   const D = T.dead, o = Math.min(want - G.room(t, y), D[y] || 0); if (!mine && y === S.year && o > 0) { D[y] -= Math.round(o); for (let i = 1; i < 4; i++) D[y + i] = (D[y + i] || 0) + Math.round(o / 3); }
 };
-// a released player with under four years goes to waivers: bad teams that could use him get first call
+// Someone the user lets go, whether for good or on the way to his practice squad. Under four seasons he goes through waivers all year.
+// Longer than that, only once the trade deadline is past. First team in line that wants him gets him, and takes on his contract.
+G.wvMust = p => !p.ps && (p.ex < 4 || S.phase === 'playoffs' || S.phase === 'week' && S.week > G.deadline + 1);
 G.waive = (p, from) => {
-  if (p.t !== 'FA' || p.ex >= 4 || p.ovr < 65 || G.r() > (p.ovr < 70 ? .18 : p.ovr < 74 ? .4 : p.ovr < 78 ? .7 : .95)) return null;
-  const l = Object.keys(S.T).filter(t => t !== from && G.ai(t) && !G.noClaim(p, t) && G.space(t) > G.minSal(p.ex) && p.ovr > (G.ros(t).filter(q => q.pos === p.pos).sort((a, b) => b.ovr - a.ovr)[IDEAL[p.pos] - 1]?.ovr || 0)).sort((a, b) => (S.pw[b] || 0) - (S.pw[a] || 0)).slice(0, 5); if (!l.length) return null;
-  const o = G.pick(l); G.place(p, o); p.con = G.minCon(p, G.capY() > S.year ? 2 : 1); G.fixRoster(o); if (!S.T[p.t] || p.t === from) return null; G.news(`${S.T[o].nick} claim ${p.pos} ${p.n} off waivers from the ${S.T[from].nick}.`, 'Transactions'); return o;
+  if (p.t !== 'FA' || !G.wvMust(p)) return null; const con = G._wc && G._wc.i === p.i && G._wc.con || G.minCon(p, G.capY() > S.year ? 2 : 1), w = { i: p.i, from, con };
+  if (G.r() > (p.ovr < 66 ? .35 : p.ovr < 70 ? .6 : 1)) return null;   // most fringe players clear
+  for (const t of G.wvOrder()) if (t !== from && G.ai(t) && G.wvWants(t, w)) { S.wv = S.wv || []; G.wvAward(w, t); G.wvRoom(t, [p.i]); return S.T[p.t] && p.t !== from ? p.t : null; }
+  return null;
 };
 // the front office uses injured reserve: long injuries go on it, healthy players worth a spot come off
 G.aiIR = t => {
@@ -280,7 +283,7 @@ G.wvOrder = () => { const ts = Object.keys(S.T); return S.phase === 'week' && S.
 G.wvHit = w => { const r = w.con.y[0]; return r[0] === S.year ? r[1] + r[3] : 0; };
 // would this AI team put in a claim? Settled per player and team, so asking twice gives the same answer
 G.wvWants = (t, w) => { const p = S.P[w.i]; if (t === w.from || G.noClaim(p, t) || G.space(t) < G.wvHit(w)) return false; const l = G.act(t).filter(q => q.pos === p.pos && !q.inj).sort((a, b) => b.ovr - a.ovr), up = p.ovr - (l[IDEAL[p.pos] - 1]?.ovr ?? 50), roll = ((p.i * 7919 + t.charCodeAt(0) * 104729 + t.charCodeAt(1) * 1299 + S.week * 31 + S.year) % 1000) / 1000; return up > 0 && roll < clamp(.004 + (p.ovr - 62) * .012 + up * .005 + (G.age(p) < 25 ? Math.max(0, p.pot - 74) * .01 : 0), .01, .45); };
-G.wvAward = (w, t) => { const p = S.P[w.i]; G.place(p, t); p.con = w.con; p.mor = 58; p.tru = 55; S.wv = S.wv.filter(x => x !== w); S.wvl = [{ i: p.i, n: p.n, pos: p.pos, t, from: w.from, y: S.year, w: S.phase === 'pre' ? 0 : S.week, me: G.wvMe === p.i ? 1 : 0 }, ...(S.wvl || [])].slice(0, 40); if (p.ovr >= 70 || t === G.ut()) G.news(`${S.T[t].nick} claim ${p.pos} ${p.n} off waivers from the ${S.T[w.from].nick}.`, 'Transactions'); };
+G.wvAward = (w, t) => { const p = S.P[w.i]; G.place(p, t); p.con = w.con; p.mor = 58; p.tru = 55; S.wv = S.wv.filter(x => x !== w); S.wvl = [{ i: p.i, n: p.n, pos: p.pos, t, from: w.from, y: S.year, w: S.phase === 'week' ? S.week : 0, me: G.wvMe === p.i ? 1 : 0 }, ...(S.wvl || [])].slice(0, 40); if (p.ovr >= 70 || t === G.ut()) G.news(`${S.T[t].nick} claim ${p.pos} ${p.n} off waivers from the ${S.T[w.from].nick}.`, 'Transactions'); };
 // make room without cutting the man just claimed
 G.wvRoom = (t, keep) => { let n = 0; while (G.nAct(t) > 53 && n++ < 5) { const l = G.act(t), c = {}; l.forEach(q => c[q.pos] = (c[q.pos] || 0) + 1); const k = l.filter(q => !keep.includes(q.i) && !G.pkOn(q) && c[q.pos] > MINP[q.pos]).sort((a, b) => a.ovr + (a.pot - a.ovr) * .35 + G.deadSum(a) / 900 - (b.ovr + (b.pot - b.ovr) * .35 + G.deadSum(b) / 900))[0]; if (!k) break; G.cut(k, false, true); } G.fixRoster(t); };
 G.claim = p => {
