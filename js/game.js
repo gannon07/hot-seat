@@ -142,7 +142,7 @@ function half(g) {
   const u = g.usr; if (u && g.watch) {
     const T = g.ts[u], O = g.ts[opp(g, u)], d = lead(g, u), role = S.U.role, op = []; g.dec++;
     if (role !== 'dc') op.push({ k: 'o_run', l: 'Lean on the run', h: `${T.ra ? R1(T.ry / T.ra) : 0} yards a carry so far` }, { k: 'o_pass', l: 'Open it up', h: `${T.pa ? R1(T.py / T.pa) : 0} yards a throw so far` });
-    if (role !== 'oc') op.push({ k: 'd_press', l: 'Send more pressure', h: `${O.sk} sack${O.sk === 1 ? '' : 's'} so far` }, { k: 'd_safe', l: 'Keep everything in front', h: `They have ${O.yds} yards` });
+    if (role !== 'oc') op.push({ k: 'd_press', l: 'Send more pressure', h: `${T.sk} sack${T.sk === 1 ? '' : 's'} so far` }, { k: 'd_safe', l: 'Keep everything in front', h: `They have ${O.yds} yards` });
     op.push({ k: 'fire', l: d < 0 ? 'Challenge the room' : 'Demand sixty minutes', h: 'Motivation and trust decide how it lands' });
     g.wait = { type: 'decision', kind: 'half', title: 'Halftime adjustments', text: `${S.T[g.away].nick} ${g.sc[g.away]}, ${S.T[g.home].nick} ${g.sc[g.home]}. You have twelve minutes and one point you can really get across.`, opts: op, def: op[0].k }; return g.wait;
   }
