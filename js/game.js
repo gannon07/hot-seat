@@ -199,7 +199,7 @@ function fourthDo(g, call) {
   const t = g.pos, o = g.S[t], op = opp(g, t); if (call === 'go') return play(g, true);
   if (call === 'fg') {
     const f = 117 - g.yl, ok = G.r() < fgP(o, f, g.cold); sa(o.u.k, 'fga'); runoff(g, 6); if (ok) { sa(o.u.k, 'fgm'); score(g, t, 3); if (f > (o.u.k.gs?.lg || 0)) sa(o.u.k, 'lg', f - (o.u.k.gs?.lg || 0)); }
-    const e = say(g, ok ? `${last(o.u.k)} drills the ${f}-yard field goal.` : `${last(o.u.k)} misses from ${f}.`, { kind: 'fg', big: ok ? 'fg' : 'miss' });
+    const e = say(g, ok ? `${last(o.u.k)} drills the ${f}-yard field goal.` : `${last(o.u.k)} misses from ${f}.`, { kind: 'fg', big: ok ? 'fg' : 'int' });
     endDrive(g, ok ? 'Field goal' : 'Missed FG'); if (otCheck(g)) { const z = finish(g); z.txt = e.txt + ' ' + z.txt; return z; }
     if (ok) { g.rec = op; g.pend = 'kick'; } else newDrive(g, op, Math.max(20, 100 - g.yl + 7)); return e;
   }
@@ -252,7 +252,7 @@ function flag(g, ran) {
   g.yl += off ? -y : y; if (off) g.dist += y; else if (auto || y >= g.dist) { g.dn = 1; g.dist = Math.min(10, 100 - g.yl); g.ts[t].fd++; tail = ' First down.'; } else g.dist -= y;
   if (off && ran && late && (dead || lod) && g.clk > 0 && !(g.q === 4 && lead(g, t) > 0)) { if (g.to[t] > 0) { g.to[t]--; tail += ' They use a timeout to avoid the 10-second runoff.'; } else { g.clk = Math.max(0, g.clk - 10); tail += ' Ten seconds come off the clock.'; } }
   const txt = `Flag. ${n} on ${nick}, ${y} yard${y > 1 ? 's' : ''}${yd && y < yd ? ', half the distance to the goal' : ''}${lod ? ', and loss of down' : ''}.${tail}`;
-  if (lod && ++g.dn > 4) { const ev = say(g, txt + ' Turnover on downs.', { kind: 'pen', big: 'miss' }); endDrive(g, 'Downs'); if (otCheck(g)) return finish(g); newDrive(g, op, 100 - g.yl); return ev; }
+  if (lod && ++g.dn > 4) { const ev = say(g, txt + ' Turnover on downs.', { kind: 'pen', big: 'int' }); endDrive(g, 'Downs'); if (otCheck(g)) return finish(g); newDrive(g, op, 100 - g.yl); return ev; }
   return say(g, txt, { kind: 'pen' });
 }
 function play(g, go4) {
@@ -313,7 +313,7 @@ function play(g, go4) {
   if (ask) { runoff(g, live); hold = tm - live; if (g.clk > 120 && warnDue(g)) hold = Math.min(hold, g.clk - 120); hold = Math.min(hold, g.clk); if (g.clk <= 120 && warnDue(g)) hold = 0; if (hold < 8) { runoff(g, hold); hold = 0; } } else runoff(g, tm, live);
   g.run = !stop && tm > 9;
   if (y >= g.dist) { if (g.dn === 3) T.td3++; g.dn = 1; g.dist = Math.min(10, 100 - g.yl); T.fd++; txt += e0.dn >= 3 ? ' First down.' : ''; }
-  else { g.dist -= y; g.dn++; if (g.dn > 4) { const ev = say(g, txt + ' Turnover on downs.', { ...e0, big: 'miss' }); endDrive(g, 'Downs'); if (otCheck(g)) return finish(g); newDrive(g, op, 100 - g.yl); return ev; } }
+  else { g.dist -= y; g.dn++; if (g.dn > 4) { const ev = say(g, txt + ' Turnover on downs.', { ...e0, big: 'int' }); endDrive(g, 'Downs'); if (otCheck(g)) return finish(g); newDrive(g, op, 100 - g.yl); return ev; } }
   g.hold = hold; return say(g, txt, e0);
 }
 // How often each position gets hurt badly enough to miss a game (percent of games, players on the field half the time or more) and how long they miss.
