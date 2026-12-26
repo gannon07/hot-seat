@@ -36,7 +36,10 @@ const scene = (n, c = '') => {
     Promise.all([artImg(q.img), tint ? artImg(q.mask) : null]).then(([im, mk]) => { const cv = artTint(im, mk, hex); ART.done.set(key, cv); if (ART.done.size > 8) ART.done.delete(ART.done.keys().next().value); artPut(id, cv, q.pos); }).catch(() => sceneSvg(n, id)); });
   return box;
 };
-const open_ = h => { const d = $('#dlg'), ts = d.querySelector('.toast'); d.innerHTML = `<button class="close" data-a="close" aria-label="Close">×</button>${h}`; if (ts) d.append(ts); if (!d.open) d.showModal(); d.scrollTop = 0; if (!d._t) { d._t = 1; d.addEventListener('close', () => { const t = d.querySelector('.toast'); if (t) document.body.append(t); }); } };
+const open_ = h => { const d = $('#dlg'), ts = d.querySelector('.toast'); d.innerHTML = `<button class="close" data-a="close" aria-label="Close">×</button>${h}`; if (ts) d.append(ts); if (!d.open) d.showModal(); d.scrollTop = 0; if (!d._t) {
+    d._t = 1; let out = false; const off = e => { const r = d.getBoundingClientRect(); return e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom); };
+    // a tap outside works like the X, except where it would throw away something half filled in
+    d.addEventListener('pointerdown', e => { out = off(e); }); d.addEventListener('click', e => { if (out && off(e) && !d.querySelector('input, select, textarea')) { const x = d.querySelector('.close'); if (x) x.click(); } out = false; }); d.addEventListener('close', () => { const t = d.querySelector('.toast'); if (t) document.body.append(t); }); } };
 A.close = () => { UI.pl = null; UI.cc = 0; $('#dlg').close(); render(); };
 const commit = () => { Save.later(); render(); };
 
