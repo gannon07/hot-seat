@@ -53,8 +53,13 @@ G.irLeft = t => Math.max(0, G.irMax() - (S.T[t].irU || 0));
 G.irOpen = () => ['pre', 'week', 'playoffs'].includes(S.phase);
 G.irTag = t => !(S.phase === 'pre' && G.nAct(t) > 53) ? 1 : (S.T[t].irP || 0) < IR_CUT ? 2 : 0;   // 1 can return, 2 can return but the tag is spent now, 0 out for the season
 G.toIR = p => { const T = S.T[p.t], k = G.irTag(p.t); p.ir = { n: 0, ret: k ? 1 : 0, used: k === 2 ? 1 : 0 }; if (k === 2) { T.irP = (T.irP || 0) + 1; T.irU = (T.irU || 0) + 1; } G.auto(p.t, true); };
-G.irNo = p => !p.ir.ret ? 'Out for the season.' : p.ir.n < IR_MIN ? `${IR_MIN - p.ir.n} more game${IR_MIN - p.ir.n > 1 ? 's' : ''} before he can return.` : p.inj ? `Still hurt, about ${p.inj} week${p.inj > 1 ? 's' : ''}.` : !p.ir.used && !G.irLeft(p.t) ? 'You have used all your returns.' : '';   // '' means he can come back
-G.offIR = p => { const T = S.T[p.t]; if (!p.ir.used) T.irU = (T.irU || 0) + 1; p.ir = 0; G.auto(p.t, true); };
+// which players used up returns: tagged on cut-down day (spent right then), or already activated
+G.irWho = t => {
+  const n = S.T[t].irU || 0; if (!n) return ''; const l = (x, w) => x.length > 1 ? `${x.slice(0, -1).join(', ')} and ${x[x.length - 1]} ${w[1]}` : `${x[0]} ${w[0]}`, tag = G.irs(t).filter(p => p.ir.used).map(p => p.n), back = (S.T[t].irB || []).filter(e => e[1] === S.year).map(e => e[0]), more = Math.max(0, n - tag.length - back.length), o = [];
+  if (tag.length) o.push(`${l(tag, ['went on while you were cutting to 53, which uses his return right away', 'went on while you were cutting to 53, which uses their returns right away'])}.`); if (back.length) o.push(`${l(back, ['has already come back', 'have already come back'])}.`); if (more) o.push(`${more} other${more > 1 ? 's were' : ' was'} used earlier this season.`); return o.join(' ');
+};
+G.irNo = p => !p.ir.ret ? 'Out for the season.' : p.irb && p.irb[0] === S.year && p.irb[1] > 1 ? 'He has come back twice already, the most allowed.' : p.ir.n < IR_MIN ? `${IR_MIN - p.ir.n} more game${IR_MIN - p.ir.n > 1 ? 's' : ''} before he can return.` : p.inj ? `Still hurt, about ${p.inj} week${p.inj > 1 ? 's' : ''}.` : !p.ir.used && !G.irLeft(p.t) ? 'You have used all your returns.' : '';   // '' means he can come back
+G.offIR = p => { const T = S.T[p.t]; (T.irB = (T.irB || []).filter(e => e[1] === S.year)).push([p.n, S.year]); p.irb = [S.year, p.irb && p.irb[0] === S.year ? p.irb[1] + 1 : 1]; if (!p.ir.used) T.irU = (T.irU || 0) + 1; p.ir = 0; G.auto(p.t, true); };
 G.irReady = t => G.irOpen() ? G.irs(t).filter(p => !G.irNo(p)).sort((a, b) => b.ovr - a.ovr) : [];
 G.irReset = () => { for (const p of G.all()) { if (p.ir) p.ir = 0; if (p.elv) p.elv = 0; } for (const t in S.T) { S.T[t].irU = S.T[t].irP = 0; G.auto(t, true); } };
 G.all = () => Object.values(S.P);
