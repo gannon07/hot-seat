@@ -265,7 +265,22 @@ G.aiTrades = n => {
   }
 };
 G.aiOffers = () => {                                             // incoming calls to a user GM
-  const u = G.ut(); if (!G.gm() || !G.canTrade()) return null; const mine = G.ros(u).filter(p => p.ovr >= 73 && !p.inj && !p.ir && !(p.pos === 'QB' && p.ovr > 82) && G.pv(p) > 15); if (!mine.length) return null; const p = G.wpick(mine, x => (G.expiring(x) ? 2 : 1) * (x.req ? 5 : 1) * (x.block ? 6 : 1) * (S.T[u].dir === 'tank' || S.T[u].dir === 'rebuild' ? (G.age(x) > 27 ? 3 : 1) : 1)); const l = G.shop([p.i], u); return l.length ? { ...G.pick(l.slice(0, 3)), y: S.year } : null;
+  const u = G.ut(); if (!G.gm() || !G.canTrade()) return null; const mine = G.ros(u).filter(p => !p.block && p.ovr >= 73 && !p.inj && !p.ir && !(p.pos === 'QB' && p.ovr > 82) && G.pv(p) > 15); if (!mine.length) return null; const p = G.wpick(mine, x => (G.expiring(x) ? 2 : 1) * (x.req ? 5 : 1) * (S.T[u].dir === 'tank' || S.T[u].dir === 'rebuild' ? (G.age(x) > 27 ? 3 : 1) : 1)); const l = G.shop([p.i], u); return l.length ? { ...G.pick(l.slice(0, 3)), y: S.year } : null;
+};
+
+// The user's own trade block. Listed players draw calls every week, from up to three teams at a time, busiest near the deadline.
+const BLK_MAX = 8;
+G.blkList = () => G.gm() ? G.ros(G.ut()).filter(p => p.block).sort((a, b) => b.ovr - a.ovr) : [];
+G.blkOffer = (p, ch) => {
+  if (G.r() > ch || p.ir) return 0; const u = G.ut(), on = S.offers.filter(o => o.wants.includes(p.i)); if (on.length >= 3) return 0; const l = G.shop([p.i], u).filter(o => !on.some(z => z.t === o.t)); if (!l.length) return 0;
+  S.offers.push({ ...G.wpick(l.slice(0, 4), o => 4 - l.indexOf(o)), y: S.year, ...(S.phase === 'week' ? { w: S.week } : {}) }); return 1;
+};
+G.blkCalls = () => { if (!G.gm() || !G.canTrade()) return; S.offers = S.offers || []; const late = S.phase === 'week' && S.week >= G.deadline - 1; for (const p of G.blkList()) { G.blkOffer(p, late ? .95 : .6); G.blkOffer(p, late ? .7 : .2); } };
+// how many teams he would clearly improve and that would make an offer today, worked out once a week per player
+G.blkInt = p => { const k = S.year + S.phase + S.week + '|' + p.i + '|' + p.t; G._bi = G._bi || {}; if (G._bi[k] === undefined) G._bi[k] = Object.keys(S.T).filter(t => { if (t === G.ut()) return false; const s = G.ros(t).filter(q => q.pos === p.pos).sort((a, b) => b.ovr - a.ovr)[STARTERS[p.pos] - 1]; return p.ovr > (s ? s.ovr : 55) + 3 && !!G.offerFor(t, [p.i], G.ut()); }).length; return G._bi[k]; };
+G.blkPut = p => {
+  if (p.block) { p.block = 0; return ''; } if (!G.canTrade()) return 'The trade window is closed.'; if (G.blkList().length >= BLK_MAX) return `You can list ${BLK_MAX} players at a time.`; if (p.ps || p.ir) return p.ir ? 'He is on injured reserve.' : 'Practice squad players cannot be traded.';
+  p.block = 1; if (p.blkY !== S.year) { p.blkY = S.year; if (p.req) p.mor = clamp(p.mor + 6, 0, 100); else { p.mor = clamp(p.mor - 8, 0, 100); p.tru = clamp(p.tru - 8, 0, 100); } S.offers = S.offers || []; G.blkOffer(p, 1); } return '';
 };
 
 // ---------- AI roster and cap upkeep ----------
@@ -362,11 +377,11 @@ G.psRaid = () => {
 G.psOut = u => { const v = q => q.ovr + (q.pot - q.ovr) * .35 + G.deadSum(q) / 900, c = {}; const l = G.act(u); l.forEach(q => c[q.pos] = (c[q.pos] || 0) + 1); return l.filter(q => !G.pkOn(q) && c[q.pos] > MINP[q.pos]).sort((a, b) => v(a) - v(b))[0]; };
 G.psEv = () => {
   const a = S.psAsk, u = G.ut(), p = a && S.P[a.i]; S.psAsk = null; if (!p || !p.ps || p.t !== u || !G.gm()) return null; const x = G.nAct(u) >= 53 ? G.psOut(u) : null, T = S.T[a.t];
-  return { id: '_ps', pi: p.i, co: 0, by: a.t, cut: x ? x.i : 0, t: `The ${T.nick} want ${p.n}`, x: `They will sign him off your practice squad and put him on their 53. The only way to keep him is to give him a spot on yours.${x ? ` You are at 53, so ${x.pos} ${x.n} (${x.ovr}) would have to go.` : ''}`, o: [x ? `Move him up and cut ${x.n}` : 'Move him up to the 53', 'Let him go'], sc: 'phone', cat: 'roster' };
+  return { id: '_ps', pi: p.i, co: 0, by: a.t, cut: x ? x.i : 0, t: `The ${T.nick} want ${p.n}`, x: `They will sign him off your practice squad and put him on their 53. The only way to keep him is to give him a spot on yours.${x ? ' You are at 53, so someone would have to go.' : ''}`, o: [x ? 'Move him up and choose who goes' : 'Move him up to the 53', 'Let him go'], sc: 'phone', cat: 'roster' };
 };
 G.psAns = (e, k) => {
   const u = G.ut(), p = S.P[e.pi]; if (!p || !p.ps || p.t !== u) return { x: 'He is no longer on your practice squad, so there is nothing to answer.', d: [] };
-  if (!k) { if (G.nAct(u) >= 53) { const q = S.P[e.cut], x = q && q.t === u && !q.ps && !q.ir ? q : G.psOut(u); if (x) { G.cut(x); G.waive(x, u); } } G.place(p, u); p.con = G.minCon(p); p.mor = clamp(p.mor + 12, 0, 100); G.auto(u, true); return { x: `${p.n} turns them down and joins your 53.`, d: [] }; }
+  if (!k) { let gone = ''; if (G.nAct(u) >= 53) { const q = S.P[e.cut], x = q && q.t === u && !q.ps && !q.ir ? q : G.psOut(u); if (x && e.ir === x.i) { G.toIR(x); gone = ` ${x.n} goes on injured reserve.`; } else if (x) { G.cut(x); const o = G.waive(x, u); gone = ` You released ${x.n}${o ? `, and the ${S.T[o].nick} claimed him` : ''}.`; } } G.place(p, u); p.con = G.minCon(p); p.mor = clamp(p.mor + 12, 0, 100); G.auto(u, true); return { x: `${p.n} turns them down and joins your 53.${gone}`, d: [] }; }
   G.psTake(p, e.by); return { x: `${p.n} packs his bag and joins the ${S.T[e.by].nick}. You have an open practice squad spot.`, d: [] };
 };
 // Undrafted rookies beyond the draft board: most are camp bodies, a few turn into players
