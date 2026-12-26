@@ -446,7 +446,7 @@ G.develop = () => {
 G.baseline = () => { const o = {}; for (const pos of POS) { const l = G.all().filter(p => p.pos === pos && S.T[p.t]).sort((a, b) => b.ovr - a.ovr); o[pos] = avg(l.slice(0, STARTERS[pos] * 32), p => p.ovr); } return o; };
 
 // Growth during the season: young players who play, faster under good teachers (weeks 6, 12 and 18)
-G.midGrow = () => { for (const p of G.all()) { const T = S.T[p.t]; if (!T || p.ps) continue; const a = G.age(p); if (a > 26 || p.pot - p.ovr < 2 || !p.st || (p.st.gs || 0) < S.week * .4) continue; const me = p.t === G.ut(), hc = me ? S.U.at : S.C[T.hc], cd = S.C[OFFP.includes(p.pos) ? T.oc : T.dc], t = (hc ? hc.dev : 60) * .6 + (cd ? cd.dev : 60) * .4; if (G.r() < .2 + (t - 65) * .008 + (me ? (S.U.devAll || 0) * .02 : 0)) { const k = G.bump(p, 1); if (k && me) G.news(`${p.n} is getting better. Up to ${p.ovr} overall.`, 'Your team'); } } };
+G.midGrow = () => { for (const p of G.all()) { const T = S.T[p.t]; if (!T || p.ps) continue; const a = G.age(p); if (a > 26 || p.pot - p.ovr < 2 || !p.st || (p.st.gs || 0) < S.week * .4) continue; const me = p.t === G.ut(), hc = me ? S.U.at : S.C[T.hc], cd = S.C[OFFP.includes(p.pos) ? T.oc : T.dc], t = (hc ? hc.dev : 60) * .6 + (cd ? cd.dev : 60) * .4; if (G.r() < .2 + (t - 65) * .008 + (me ? (S.U.devAll || 0) * .02 : 0)) { const o = p.ovr, k = G.bump(p, 1); if (k && me) S.grw = [{ i: p.i, o, n: p.ovr, y: S.year, w: S.week }, ...(S.grw || [])].slice(0, 40); } } };
 
 // ---------- draft ----------
 const DPOS = { QB: 14, RB: 22, WR: 38, TE: 17, OT: 26, OG: 19, C: 10, EDGE: 33, DT: 26, LB: 27, CB: 34, S: 22, K: 3, P: 3 };
