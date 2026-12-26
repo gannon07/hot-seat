@@ -159,6 +159,8 @@ G.proj = (p, i) => { const a = G.age(p), pk = PEAK[p.pos]; let o = p.ovr; for (l
 G.pv = (p, t) => {                                               // value of a player to team t (null = neutral)
   const y0 = G.capY(), dir = t ? S.T[t].dir || 'middle' : 'middle', inS = S.phase === 'week', w0 = inS ? clamp((19 - S.week) / 18, .05, 1) : 1, end = p.con ? Math.max(p.con.end, y0) : y0; let v = 0; const a = G.age(p);
   const left = 19 - S.week, live = ['pre', 'week', 'playoffs'].includes(S.phase), avail = live && p.inj ? clamp((left - p.inj) / Math.max(1, left), 0, 1) : 1, old = p.pos === 'K' || p.pos === 'P' ? 0 : Math.max(0, a - PEAK[p.pos] - 3);   // share of the season he can still play, and years past the age teams pay for
+  // His deal is up and the new league year has not started: all a new team gets is a head start on talks, worth a late pick for a good player. His own team still values him in full, since it has him.
+  if (S.phase === 'resign' && t !== p.t && p.con && p.con.end < y0 && p.con.tp !== 'tag') return old ? 0 : Math.max(0, G.mvPct(p.pos, p.ovr, a + 1) * .11 * 29 * (p.inj > 17 ? .5 : 1) * (p.pos === 'K' || p.pos === 'P' ? .35 : 1));
   const tag = p.con && p.con.tp === 'tag', n = Math.min(4, end - y0 + 1);
   for (let i = 0; i < n; i++) {
     const o = G.proj(p, i), y = y0 + i, r = p.con && G.row(p, y); let b = G.mvPct(p.pos, o, 25) * (p.pos === 'QB' ? clamp(.35 + (o - 74) * .13, .3, 1.75) : 1); let c = r ? (r[1] + r[3]) / G.cap(y) * 100 : .3; if (i === 0) { b *= w0 * avail; c *= 1 - G.paidP(p, y); }
