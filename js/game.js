@@ -64,6 +64,8 @@ const last = p => G.last(p.n);
 function newDrive(g, t, yl, how) { if (g.dr) endDrive(g, g.dr.res || how || ''); g.pos = t; g.yl = clamp(Math.round(yl), 1, 99); g.dn = 1; g.dist = Math.min(10, 100 - g.yl); g.dr = { t, s: g.yl, e: g.yl, ply: 0, yds: 0, q: g.q, clk: g.clk, res: '' }; }
 function endDrive(g, res) { if (!g.dr) return; g.dr.res = res; g.dr.e = g.yl; g.drives.push(g.dr); g.dr = null; }
 // Onside kicks: always declared, legal at any time (2026 rule). Recovery is rare, so it is a last resort.
+// a teammate who lands on a loose ball, usually a lineman
+const saver = (u, not) => G.pick([...u.ol, u.rbs[0], u.tes[0]].filter(p => p && p !== not && !p.ghost).concat(u.ol[0]));
 const onsideP = (g, from) => clamp(.07 + (g.S[from].u.kr - 76) * .0015, .045, .11);
 // When coaches really try it, from NFL play-by-play 2021 to 2026: one score down, about the last 3 minutes with no timeouts and 90 seconds with three.
 // Two scores down, from about 5 minutes. Three scores down, a bit over half the time from 7 minutes.
@@ -296,7 +298,7 @@ function play(g, go4) {
   if (bleed && g.clk <= (g.dn <= 1 ? 120 : g.dn === 2 ? 78 : 40) && g.dn < 4 && g.to[op] === 0) { g.clk = 0; T.ply--; return say(g, `${S.T[t].nick} take a knee. That will do it.`, { kind: 'q' }); }
   let pp = g.dn === 1 ? .5 : g.dn === 2 ? (g.dist >= 7 ? .63 : g.dist <= 3 ? .4 : .55) : g.dn === 3 ? (g.dist >= 5 ? .92 : g.dist >= 3 ? .8 : .45) : g.dist > 2 ? .88 : .45;
   pp += O.pass + (o.adjP || 0) + (u.q + u.recv - u.rb - u.rush) * .003 + (g.cold ? -.05 : 0); if (hurry) pp = .9; if (sit) pp = sitPass(g); if (bleed) pp = Math.min(pp, g.dn === 3 && g.dist > 5 ? .55 : .2); else if (g.q === 4 && diff > 10) pp -= .2; if (g.yl > 96 && g.dist <= 2) pp -= .15;
-  let txt = '', y = 0, big = '', kind = 'run', stop = false, tov = false, scp = null;
+  let txt = '', y = 0, big = '', kind = 'run', stop = false, tov = false, scp = null, loose = 0;
   const tackler = () => G.wpick([...v.lbs, ...v.ss, ...v.dts.slice(0, 2), ...v.eds.slice(0, 2), ...v.cbs], p => ({ LB: 3.1, S: 2.3, CB: 1.3, DT: 1.1, EDGE: 1.2 })[p.pos] * (p.ovr / 75) || 1);
   if (G.r() < pp) {                                             // ---- pass
     kind = 'pass'; const prs = v.pr + d.bd - u.pb - o.bo * .5; const fast = u.qm > 82 ? .9 : 1;
@@ -304,7 +306,7 @@ function play(g, go4) {
     const pscr = clamp((u.qm - 58) * .0021, 0, .085) * (D.spy ? .4 : 1);
     const x = G.r();
     if (x < psk) { y = -G.ri(4, 10); const sk = G.wpick([...v.eds, ...v.dts, ...v.lbs, v.ss[0]], p => ({ EDGE: 3.3, DT: 2, LB: d.def === 'blitz' ? 2 : 1, S: d.def === 'blitz' ? .5 : .12 })[p.pos] * Math.pow(Math.max(40, p.pos === 'LB' ? p.sk[3] : p.pos === 'S' ? 60 : p.sk[0]) / 76, 1.7) || .1); const s2 = G.r() < .118 ? G.wpick([...v.eds, ...v.dts, ...v.lbs, v.ss[0]].filter(p => p && p !== sk && !p.ghost), p => ({ EDGE: 3.3, DT: 2, LB: 1, S: .12 })[p.pos] || .1) : null, hf = s2 ? .5 : 1;      // about one sack in eight is split
-      sa(sk, 'sk', hf); sa(sk, 'tk'); if (s2) { sa(s2, 'sk', .5); sa(s2, 'tk'); } sa(u.qb, 'sa'); g.ts[op].sk++; txt = s2 ? G.pick([`${last(sk)} and ${last(s2)} meet at ${last(u.qb)}`, `Sacked. ${last(sk)} and ${last(s2)} split it`, `${last(u.qb)} has nowhere to go, and ${last(sk)} and ${last(s2)} bring him down`]) : G.pick([`${last(sk)} gets home and drops ${last(u.qb)}`, `Sacked. ${last(sk)} beats his man`, `${last(u.qb)} holds it too long and ${last(sk)} is there`]) + ` for a loss of ${-y}.`; big = 'sack'; if (G.r() < .11) { tov = G.r() < .5; if (tov) { txt += ' The ball is out, and the defense has it!'; sa(sk, 'ff'); sa(u.qb, 'fl'); big = 'int'; } } kind = 'sack'; }
+      sa(sk, 'sk', hf); sa(sk, 'tk'); if (s2) { sa(s2, 'sk', .5); sa(s2, 'tk'); } sa(u.qb, 'sa'); g.ts[op].sk++; txt = (s2 ? G.pick([`${last(sk)} and ${last(s2)} meet at ${last(u.qb)}`, `Sacked. ${last(sk)} and ${last(s2)} split it`, `${last(u.qb)} has nowhere to go, and ${last(sk)} and ${last(s2)} bring him down`]) : G.pick([`${last(sk)} gets home and drops ${last(u.qb)}`, `Sacked. ${last(sk)} beats his man`, `${last(u.qb)} holds it too long and ${last(sk)} is there`])) + ` for a loss of ${-y}.`; big = 'sack'; if (G.r() < .115) { tov = G.r() < .52; sa(sk, 'ff'); if (tov) { txt += ' The ball is out, and the defense has it!'; sa(u.qb, 'fl'); big = 'int'; } else txt += ` The ball is out, but ${G.r() < .4 ? `${last(u.qb)} falls on it` : `${last(saver(u, u.qb))} recovers for the offense`}.`; } kind = 'sack'; }
     else if (x < psk + pscr) { kind = 'run'; y = Math.max(-1, Math.round(4 + Math.abs(G.nrm(0, 6)) * (u.qm / 85))); sa(u.qb, 'ra'); sa(u.qb, 'ry', Math.min(y, 100 - g.yl)); T.ra++; scp = u.qb; txt = `${last(u.qb)} pulls it down and runs for ${y}.`; }
     else {
       const wd = clamp(.15 + O.deep + D.deep * .55 + (u.qd - 77) * .003 + (g.yl > 80 ? -.13 : 0), .015, .4), ws = clamp(.57 + O.short + (g.dist > 9 && g.dn >= 3 ? -.18 : 0), .2, .85), z = G.r(), k = z < wd ? 'd' : z < wd + (1 - wd) * ws ? 's' : 'm';
@@ -317,7 +319,7 @@ function play(g, go4) {
         const ya = clamp(1 + ((tg.sk[5] || 70) - 78) * .009 + A * .008, .65, 1.4), bg = D.big || 1; y = k === 's' ? G.nrm(3.3, 2.2) + Math.max(0, -Math.log(1 - G.r()) * 2.55 * ya) : k === 'm' ? G.nrm(11.4, 2.8) + -Math.log(1 - G.r()) * 3.4 * ya * bg : G.nrm(25, 5) + -Math.log(1 - G.r()) * 8 * ya * bg; y = gone(g, Math.round(y), 1); if (g.yl + y >= 100) y = 100 - g.yl;
         sa(u.qb, 'pc'); sa(u.qb, 'py', y); sa(tg, 'rc'); sa(tg, 'rey', y); T.pc++; T.py += y; const tk = tackler(); if (g.yl + y < 100) sa(tk, 'tk');
         txt = k === 'd' ? G.pick([`${last(u.qb)} launches it, ${nm} runs under it for ${y}`, `Deep shot to ${nm}. He has it for ${y}`]) : k === 'm' ? G.pick([`${last(u.qb)} hits ${nm} over the middle for ${y}`, `${nm} finds the soft spot for ${y}`, `Out route to ${nm}, ${y} yards`]) : y <= 1 ? `Short to ${nm}, and ${last(tk)} is right there` : G.pick([`Quick throw to ${nm} for ${y}`, `${nm} on the slant for ${y}`, `Dump off to ${nm}, ${y} yards`]); txt += '.'; if (y >= 25) big = 'big';
-        if (G.r() < .0085) { tov = G.r() < .55; if (tov) { sa(tg, 'fl'); sa(tk, 'ff'); txt += ` ${last(tk)} punches it out. Turnover!`; big = 'int'; } }
+        if (g.yl + y < 100 && G.r() < .0115) { tov = G.r() < .51; sa(tk, 'ff'); if (tov) { sa(tg, 'fl'); txt += ` ${last(tk)} punches it out. Turnover!`; big = 'int'; } else { loose = 1; txt += ` ${last(tk)} punches it out, but ${G.r() < .4 ? `${nm} gets it back` : `${last(saver(u, tg))} falls on it`}.`; } }
       } else { stop = true; kind = 'inc'; const pd = G.r() < .3 ? G.wpick([...v.cbs, ...v.ss, v.lbs[0]], p => p.sk[3]) : null; if (pd) sa(pd, 'pd'); txt = pd ? `${last(pd)} breaks up the throw to ${nm}.` : G.pick([`Incomplete, looking for ${nm}.`, `Thrown away under pressure.`, `Off the hands of ${nm}.`, `Overthrown for ${nm}.`]); }
     }
   } else {                                                      // ---- run
@@ -325,13 +327,13 @@ function play(g, go4) {
     y = G.nrm(3.32 + e - tight(g.yl)[1], 2.6); if (G.r() < clamp(.115 + e * .028 + ((c.sk[0] || 70) - 78) * .002, .03, .26)) y += -Math.log(1 - G.r()) * 9.5; y = gone(g, Math.max(-5, Math.round(y))); if (g.dist <= 1 && y < 1 && G.r() < (g.yl >= 98 ? .25 : .5)) y = 1; if (g.yl + y >= 100) y = 100 - g.yl; if (g.yl + y <= 0) y = -g.yl;
     sa(c, 'ra'); sa(c, 'ry', y); T.ra++; T.ry += y; const tk = tackler(); if (g.yl + y < 100) sa(tk, 'tk'); const nm = last(c);
     txt = y < 0 ? `${last(tk)} meets ${nm} in the backfield, loss of ${-y}` : y === 0 ? `${nm} is stuffed by ${last(tk)}` : y >= 15 ? G.pick([`${nm} breaks through the second level for ${y}`, `${nm} bounces it outside and picks up ${y}`]) : G.pick([`${nm} for ${y}`, `${nm} up the gut for ${y}`, `${nm} off tackle for ${y}`, `${nm} follows his blocks for ${y}`]); txt += '.'; if (y >= 18) big = 'big';
-    if (G.r() < .0095) { tov = G.r() < .55; if (tov) { sa(c, 'fl'); sa(tk, 'ff'); txt += ` ${last(tk)} strips it. Defense recovers!`; big = 'int'; } }
+    if (g.yl + y < 100 && G.r() < .0157) { tov = G.r() < .42; sa(tk, 'ff'); if (tov) { sa(c, 'fl'); txt += ` ${last(tk)} strips it. Defense recovers!`; big = 'int'; } else { loose = 1; txt += ` ${last(tk)} strips it, but ${G.r() < .4 ? `${nm} gets it back` : `${last(saver(u, c))} falls on it`}.`; } }
   }
   if (kind === 'run' && !txt.includes('pulls')) { } else if (kind === 'run') T.ry += Math.min(y, 100 - g.yl);
   if (g.yl + y > 100) y = 100 - g.yl;
   const e0 = { from: g.yl, y, kind, big, dn: g.dn, dist: g.dist };
   // Getting out of bounds stops the clock in the last 2 minutes of the half and the last 5 of the game. Teams in a hurry work the sideline, more so with no timeouts (real plays, 2021 to 2026).
-  if (!stop && !tov && !go4 && kind !== 'sack' && kind !== 'int' && g.yl + y < 100 && g.yl + y > 0 && (g.q === 2 && g.clk <= 120 || g.q === 4 && g.clk <= 300 || g.q >= 5 && g.clk <= 300)) {
+  if (!stop && !tov && !loose && !go4 && kind !== 'sack' && kind !== 'int' && g.yl + y < 100 && g.yl + y > 0 && (g.q === 2 && g.clk <= 120 || g.q === 4 && g.clk <= 300 || g.q >= 5 && g.clk <= 300)) {
     const fast = hurry && (g.clk <= 120 || g.q >= 5), scr = txt.includes('pulls it down'), po = kind === 'pass' ? fast ? g.to[t] ? .29 : .36 : hurry ? .19 : .15 : scr ? (fast ? .42 : bleed || sit ? .1 : .3) : fast ? .13 : bleed || sit ? .03 : .08;
     if (G.r() < po) { stop = true; if (hurry) txt = txt.replace('on the slant for', 'on a quick out for').replace('over the middle for', 'by the sideline for').replace('up the gut', 'around the edge').replace(/\.$/, '') + (scr ? ' and gets out of bounds.' : G.pick([', and he gets out of bounds.', ' and steps out to stop the clock.'])); }
   }
