@@ -4,7 +4,7 @@ let GM = null;
 const PRAC = { light: 'Light', normal: 'Normal', hard: 'Physical' }, FOC = { balanced: 'Everyone', offense: 'Offense', defense: 'Defense', situational: 'Situations', young: 'Young players' };
 A.kick = () => gate(() => readyDlg(), false);
 const readyDlg = () => {
-  if (G.ready().length) return toast(G.ready()[0]); const x = G.myGame(); if (!x || x.done) return adv_(); UI.pl = null; UI.dlgR = readyDlg; const U = S.U, t = U.team, po = S.phase === 'playoffs', o = x.a === t ? x.h : x.a, open = openItems(), ps = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+  if (G.gm() && isOver()) return postRoom(); if (G.ready().length) return toast(G.ready()[0]); const x = G.myGame(); if (!x || x.done) return adv_(); UI.pl = null; UI.dlgR = readyDlg; const U = S.U, t = U.team, po = S.phase === 'playoffs', o = x.a === t ? x.h : x.a, open = openItems(), ps = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
   if (G.gm()) {
     const ir = G.irReady(t); if (ir.length) open.push([`${ir.length > 1 ? `${ir.length} players are` : `${ir[0].n} is`} healthy on injured reserve`, `Activate ${ir.length > 1 ? 'them' : 'him'} to play this week.`, 'Look', 'irOpen', '']);
     const n = 53 - G.nAct(t); if (n > 0) open.push([ps(n, 'open roster spot'), `You have ${53 - n} of 53.`, 'Free agents', 'go', 'fa']);
