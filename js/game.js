@@ -251,7 +251,7 @@ function flag(g, ran) {
   if (off && (n === 'Holding' && g.yl <= 5 && G.r() < .2 || lod && g.yl <= 8 && G.r() < .3)) { T.peny -= y; score(g, op, 2); endDrive(g, 'Safety'); g.pend = { fk: t }; return say(g, `Flag. ${n} on ${nick} in the end zone. Safety!`, { kind: 'pen', big: 'int' }); }
   g.yl += off ? -y : y; if (off) g.dist += y; else if (auto || y >= g.dist) { g.dn = 1; g.dist = Math.min(10, 100 - g.yl); g.ts[t].fd++; tail = ' First down.'; } else g.dist -= y;
   if (off && ran && late && (dead || lod) && g.clk > 0 && !(g.q === 4 && lead(g, t) > 0)) { if (g.to[t] > 0) { g.to[t]--; tail += ' They use a timeout to avoid the 10-second runoff.'; } else { g.clk = Math.max(0, g.clk - 10); tail += ' Ten seconds come off the clock.'; } }
-  const txt = `Flag. ${n} on ${nick}, ${y} yard${y > 1 ? 's' : ''}${lod ? ' and loss of down' : ''}.${tail}`;
+  const txt = `Flag. ${n} on ${nick}, ${y} yard${y > 1 ? 's' : ''}${yd && y < yd ? ', half the distance to the goal' : ''}${lod ? ', and loss of down' : ''}.${tail}`;
   if (lod && ++g.dn > 4) { const ev = say(g, txt + ' Turnover on downs.', { kind: 'pen', big: 'miss' }); endDrive(g, 'Downs'); if (otCheck(g)) return finish(g); newDrive(g, op, 100 - g.yl); return ev; }
   return say(g, txt, { kind: 'pen' });
 }
