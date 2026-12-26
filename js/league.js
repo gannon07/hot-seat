@@ -429,7 +429,7 @@ G.psEv = () => {
 };
 G.psAns = (e, k) => {
   const u = G.ut(), p = S.P[e.pi]; if (!p || !p.ps || p.t !== u) return { x: 'He is no longer on your practice squad, so there is nothing to answer.', d: [] };
-  if (!k) { let gone = ''; if (G.nAct(u) >= 53) { const q = S.P[e.cut], x = q && q.t === u && !q.ps && !q.ir ? q : G.psOut(u); if (x && e.ir === x.i) { G.toIR(x); gone = ` ${x.n} goes on injured reserve.`; } else if (x) { G.cut(x); const o = G.waive(x, u); gone = ` You released ${x.n}${o ? `, and the ${S.T[o].nick} claimed him` : ''}.`; } } G.place(p, u); p.con = G.minCon(p); p.mor = clamp(p.mor + 12, 0, 100); G.auto(u, true); return { x: `${p.n} turns them down and joins your 53.${gone}`, d: [] }; }
+  if (!k) { let gone = ''; let dn = 0; if (G.nAct(u) >= 53) { const q = S.P[e.cut], x = q && q.t === u && !q.ps && !q.ir ? q : G.psOut(u); if (x && e.ir === x.i) { G.toIR(x); gone = ` ${x.n} goes on injured reserve.`; } else if (x) { G.cut(x); const o = G.waive(x, u); if (!o && e.dn === x.i) dn = x; gone = dn ? ` ${x.n} takes his spot on the practice squad.` : ` You released ${x.n}${o ? `, and the ${S.T[o].nick} claimed him` : ''}.`; } } G.place(p, u); if (dn) G.toPS(dn, u); p.con = G.minCon(p); p.mor = clamp(p.mor + 12, 0, 100); G.auto(u, true); return { x: `${p.n} turns them down and joins your 53.${gone}`, d: [] }; }
   G.psTake(p, e.by); return { x: `${p.n} packs his bag and joins the ${S.T[e.by].nick}. You have an open practice squad spot.`, d: [] };
 };
 // Undrafted rookies beyond the draft board: most are camp bodies, a few turn into players
