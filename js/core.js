@@ -132,21 +132,23 @@ G.els = t => {                                                   // who comes up
 };
 // The emergency third quarterback: on the 53 (never an elevated player), behind two healthy ones. He sits first because he can still play if both get hurt.
 G.qb3 = (t, ok = G.act(t).filter(G.fit4)) => { const d = (S.T[t].dep || {}).QB || [], ix = p => { const k = d.indexOf(p.i); return k < 0 ? 99 : k; }, l = ok.filter(p => p.pos === 'QB' && !p.ps).sort((a, b) => ix(a) - ix(b) || b.ovr - a.ovr); return l.length > 2 ? l[2].i : 0; };
+// Only one can be named, and only when exactly two others dress. If more than one sits, it is the highest on the depth chart.
+G.emQB = (t, out, el = G.els(t)) => { const d = (S.T[t].dep || {}).QB || [], ix = p => { const k = d.indexOf(p.i); return k < 0 ? 99 : k; }, ok = G.act(t).filter(p => p.pos === 'QB' && !p.ps && G.fit4(p)), up = ok.filter(p => !out.includes(p.i)).length + el.filter(i => S.P[i].pos === 'QB' && !out.includes(i)).length; const s = ok.filter(p => out.includes(p.i)).sort((a, b) => ix(a) - ix(b) || b.ovr - a.ovr); return up === 2 && s.length ? s[0].i : 0; };
 G.sits = (t, el = G.els(t), picks = G.picksGd(t) ? G.gdy().out : []) => {   // who does not dress: hurt players, his picks, then the staff fills the rest
   const all = G.act(t).concat(el.map(i => S.P[i])), hurt = all.filter(p => !G.fit4(p)), ok = all.filter(G.fit4), ol = () => ok.filter(p => isOL(p) && !out.includes(p.i)).length, out = []; const need = () => Math.max(0, ok.length - (ol() >= 8 ? 48 : 47));
   for (const i of picks) { const p = S.P[i]; if (out.length < need() && p && ok.includes(p) && !out.includes(i)) out.push(i); } const mine = out.length;
   const d = S.T[t].dep || {}, rk = p => { const k = (d[p.pos] || []).filter(i => { const q = S.P[i]; return q && ok.includes(q) && !out.includes(i); }).indexOf(p.i); return k < 0 ? 9 : k; };
-  const q3 = G.qb3(t, ok); if (q3 && need() > out.length && !out.includes(q3) && ok.filter(p => p.pos === 'QB' && !p.ps && !out.includes(p.i)).length > 2) out.push(q3);
+  const qd = d.QB || [], qx = p => { const k = qd.indexOf(p.i); return k < 0 ? 99 : k; }; while (need() > out.length) { const q = ok.filter(p => p.pos === 'QB' && !p.ps && !out.includes(p.i)).sort((a, b) => qx(a) - qx(b) || b.ovr - a.ovr); if (q.length < 3) break; out.push(q[q.length - 1].i); }      // two quarterbacks dress
   while (out.length < need()) { const n = ol(); const c = ok.filter(p => !out.includes(p.i) && !el.includes(p.i) && rk(p) >= STARTERS[p.pos] && !(isOL(p) && n <= 8)).map(p => [p, (rk(p) + 1 - DRESS[p.pos]) * 6 - p.ovr * .15])
       .sort((x, y) => y[1] - x[1])[0]; if (!c) break; out.push(c[0].i); }
   return { hurt: hurt.map(p => p.i), out, up: el.length, ok: ok.length, mine, max: ol() >= 8 ? 48 : 47 };
 };
 G.shorts = t => { const el = G.els(t); return POS.filter(pos => G.healthy(t, pos, el) < STARTERS[pos]); };       // positions without enough healthy starters
-G.dayList = t => { const el = G.els(t), s = G.sits(t, el); return { el, off: s.out.concat(s.hurt) }; };
+G.dayList = t => { const el = G.els(t), s = G.sits(t, el); return { el, off: s.out.concat(s.hurt), em: G.emQB(t, s.out, el) }; };
 // healthy lineup for a position; pulls emergency players from neighbours when thin
 G.line = (t, pos, n) => {
   const d = S.T[t].dep || {}; let l = (d[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.inj && !p.hold); const gd = G._gd, sit = p => !!gd && gd.off.includes(p.i);
-  if (gd) { const a = l.filter(p => !sit(p)); l = a.length || pos !== 'QB' ? a : l; }        // the emergency third quarterback may come in when nobody else is left
+  if (gd) { const a = l.filter(p => !sit(p)); l = a.length || pos !== 'QB' || gd.el.some(i => S.P[i].pos === 'QB' && !S.P[i].inj && !sit(S.P[i])) ? a : l.filter(p => gd.em === undefined || p.i === gd.em); }        // the one emergency quarterback may come in when nobody else is left
   const el = gd ? gd.el : G.picksGd(t) && !S.auto && ['week', 'playoffs'].includes(S.phase) ? G.els(t) : null;
   if (el) { for (const i of el) { const p = S.P[i]; if (p.pos !== pos || p.inj || sit(p)) continue; const k = l.findIndex(q => q.ovr < p.ovr); k < 0 ? l.push(p) : l.splice(k, 0, p); } }     // an elevated player slots in ahead of anyone he is better than
   else if (l.length < n) l = l.concat(G.pss(t).filter(p => p.pos === pos && G.elOk(p)).sort((a, b) => b.ovr - a.ovr));
