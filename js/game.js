@@ -58,7 +58,7 @@ const opp = (g, t) => t === g.away ? g.home : g.away;
 const mmss = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.max(0, Math.round(s)) % 60).padStart(2, '0');
 const spot = (g, yl = g.yl, t = g.pos) => yl === 50 ? 'midfield' : yl > 50 ? `${opp(g, t)} ${100 - yl}` : `${t} ${yl}`;
 const score = (g, t, n) => { g.sc[t] += n; g.qs[t][Math.min(g.q, 5) - 1] += n; g.mom = clamp(g.mom + (t === g.home ? 1 : -1) * n / 7, -2, 2); };
-const say = (g, txt, x = {}) => { const e = { type: 'play', q: g.q, clk: mmss(g.clk), t: g.pos, dn: g.dn, dist: g.dist, yl: g.yl, txt, sc: { ...g.sc }, ...x }; g.log.push(e); return e; };
+const say = (g, txt, x = {}) => { txt = txt.replace(/\bthe midfield/g, 'midfield'); const e = { type: 'play', q: g.q, clk: mmss(g.clk), t: g.pos, dn: g.dn, dist: g.dist, yl: g.yl, txt, sc: { ...g.sc }, ...x }; g.log.push(e); return e; };
 const last = p => G.last(p.n);
 
 function newDrive(g, t, yl, how) { if (g.dr) endDrive(g, g.dr.res || how || ''); g.pos = t; g.yl = clamp(Math.round(yl), 1, 99); g.dn = 1; g.dist = Math.min(10, 100 - g.yl); g.dr = { t, s: g.yl, e: g.yl, ply: 0, yds: 0, q: g.q, clk: g.clk, res: '' }; }
@@ -81,10 +81,27 @@ function onside(g, from) {
   newDrive(g, ok ? from : rt, ok ? at : 100 - at); if (ok) g.mom = clamp(g.mom + (from === g.home ? 1 : -1) * .8, -2, 2);
   return say(g, ok ? `Onside kick. ${S.T[from].nick} recover it at the ${spot(g)}!` : `${last(k)} tries the onside kick. ${S.T[rt].nick} fall on it at the ${spot(g)}.`, { kind: 'kick', big: ok ? 'good' : 'miss' });
 }
+// Kick and punt returns, from NFL play-by-play 2025 and 2026. [share of returns, yard line a kick return reaches] and [share, punt return yards]; past the last share it goes the distance.
+const KRET = [[0, 6], [.01, 13], [.05, 21], [.1, 23], [.25, 26], [.5, 29], [.75, 32], [.9, 38], [.95, 43], [.98, 52], [.99, 63], [.9967, 90]], PRET = [[0, 0], [.1, 0], [.25, 5], [.5, 10], [.75, 14], [.9, 20], [.95, 27], [.975, 42], [.9863, 58]];
+const retYds = Q => { const x = G.r(); if (x >= Q[Q.length - 1][0]) return 100; const k = Q.findIndex(q => q[0] > x), [a, b] = Q[k - 1], [c, d] = Q[k]; return Math.round(b + (d - b) * (x - a) / (c - a)); };
+// The longer the return, the more often a flag brings it back.
+const kFlag = y => y < 25 ? .055 : y < 30 ? .08 : y < 35 ? .115 : y < 40 ? .155 : y < 50 ? .2 : .26, pFlag = y => y < 15 ? .095 : y < 30 ? .13 : .19;
+// one returner a team each game, a fast back or receiver who is not the first choice there
+const retMan = (g, t) => { g.rm = g.rm || {}; const u = g.S[t].u, l = [...u.wrs.slice(1), ...u.rbs.slice(1)], ok = l.filter(p => !p.ghost && !p.inj), c = ok.find(p => p.i === g.rm[t]); if (c) return c; const w = G.wpick(ok.length ? ok : u.wrs, p => Math.max(1, p.sk[0] - 60) ** 2); g.rm[t] = w.i; return w; };
+const retPen = (g, t, punt) => { const x = G.r(), n = x < (punt ? .6 : .8) ? 'Holding' : x < (punt ? .9 : .95) ? 'Illegal block above the waist' : 'Illegal blindside block', y = n.startsWith('Illegal blind') ? 15 : 10; return { n, y, on: at => { const v = Math.max(1, Math.min(y, Math.floor(at / 2))); g.ts[t].pen++; g.ts[t].peny += v; return at - v; } }; };
 function kickoff(g, from) {
-  const rt = opp(g, from), y = G.r() < .62 ? G.ri(26, 34) : G.r() < .5 ? 35 : G.ri(18, 26); g.pend = null;
-  if (G.r() < .006) { score(g, rt, 6); g.pos = rt; g.clk -= 12; const w = G.wpick([...g.S[rt].u.wrs, ...g.S[rt].u.rbs], p => p.sk[0]); sa(w, 'rtd'); g.pend = 'pat'; return say(g, `${last(w)} takes the kickoff all the way back for a touchdown!`, { big: 'td', t: rt }); }
-  newDrive(g, rt, y); g.clk -= 5; return say(g, `Kickoff. ${S.T[rt].nick} start at the ${spot(g)}.`, { kind: 'kick' });
+  const rt = opp(g, from), nick = S.T[rt].nick; g.pend = null; const x = G.r();
+  if (x < .19) { newDrive(g, rt, 35); return say(g, `Kickoff into the end zone. Touchback, ${nick} start at the ${spot(g)}.`, { kind: 'kick' }); }
+  if (x < .202) { newDrive(g, rt, 40); return say(g, `Kickoff out of bounds. ${nick} start at the ${spot(g)}.`, { kind: 'kick' }); }
+  const w = retMan(g, rt), c = clamp(Math.round(G.nrm(4.2, 3.4)), 0, 18), end = Math.max(c, retYds(KRET)), y = end - c, td = end === 100, fl = G.r() < kFlag(y);
+  if (fl) {
+    const f = retPen(g, rt), foul = clamp(Math.round(c + G.nrm(22.5, 4)), 5, Math.min(end, 99)), at = f.on(foul); g.clk -= Math.min(g.clk, td ? 12 : 6); newDrive(g, rt, at);
+    return say(g, td ? `${last(w)} takes the kickoff all the way back, but there is a flag! ${f.n} on the ${nick}. No touchdown, they start at the ${spot(g)}.` : `Kickoff. ${last(w)} returns it ${y} yards to the ${spot(g, end, rt)}, but a flag brings it back. ${f.n} on the ${nick}, who start at the ${spot(g)}.`, { kind: 'pen', big: td || y >= 40 ? 'flg' : '' });
+  }
+  if (td) { score(g, rt, 6); g.pos = rt; g.clk -= Math.min(g.clk, 12); sa(w, 'rtd'); g.pend = 'pat'; return say(g, `${last(w)} takes the kickoff all the way back for a touchdown!`, { big: 'td', t: rt }); }
+  g.clk -= Math.min(g.clk, y >= 40 ? 8 : 5);
+  if (G.r() < .008) { newDrive(g, from, 100 - end); return say(g, `Kickoff. ${last(w)} fumbles on the return, and ${S.T[from].nick} recover at the ${spot(g)}!`, { kind: 'kick', big: 'int' }); }
+  newDrive(g, rt, end); return say(g, y >= 40 ? `Kickoff. ${last(w)} breaks loose for ${y} yards, out to the ${spot(g)}!` : `Kickoff. ${last(w)} returns it ${y} yards. ${nick} start at the ${spot(g)}.`, { kind: 'kick', big: y >= 40 ? 'big' : '' });
 }
 // Two-minute warning: second quarter, fourth quarter, and the overtime period that can end the game. Shown once per period by step().
 const warnDue = g => g.w2 !== g.q && (g.q === 2 || g.q === 4 || g.q === 5 && !g.pl || g.q === 6);
@@ -214,18 +231,23 @@ function fourthDo(g, call) {
 // Punts by field position, from NFL play-by-play 2023 to 2026: [own yard line up to, gross when it stays in play, spread, touchback, fair catch, returned]. The rest are downed or go out of bounds.
 const PUNT = [[20, 50.4, 8, 0, .19, .66], [30, 50, 8, .02, .21, .65], [40, 48.4, 8, .07, .25, .54], [45, 44.1, 7, .14, .36, .33], [50, 41, 6.5, .16, .43, .22], [55, 36.8, 6, .16, .45, .13], [99, 32.7, 6, .21, .36, .08]];
 function punt(g) {
-  const t = g.pos, o = g.S[t], op = opp(g, t), from = spot(g), D = 100 - g.yl, z = PUNT.find(x => g.yl <= x[0]), sk = o.u.pn - 76, pu = o.u.pu, rt = G.pick(g.S[op].u.wrs), nick = S.T[op].nick; sa(pu, 'pn');
+  const t = g.pos, o = g.S[t], op = opp(g, t), from = spot(g), D = 100 - g.yl, z = PUNT.find(x => g.yl <= x[0]), sk = o.u.pn - 76, pu = o.u.pu, rt = retMan(g, op), nick = S.T[op].nick; sa(pu, 'pn');
   const end = (yl, team = op) => { newDrive(g, team, clamp(yl, 1, 99)); return spot(g); }, done = () => { endDrive(g, 'Punt'); return otCheck(g); };
   if (G.r() < .004) { runoff(g, 6); if (done()) return finish(g); const at = end(100 - g.yl + G.ri(5, 14)); return say(g, `Blocked! ${nick} get to ${last(pu)}'s punt and take over at the ${at}.`, { kind: 'punt', big: 'int', t: op }); }
   if (G.r() < clamp(z[3] * (1 - sk * .025), 0, .5)) { runoff(g, 7); sa(pu, 'pyd', D); if (done()) return finish(g); end(20); return say(g, `${last(pu)} punts from the ${from} into the end zone. Touchback.`, { kind: 'punt' }); }
   let L = Math.round(D - G.nrm(z[1] + sk * .16 - (g.cold ? 1.5 : 0), z[2])); if (L < 1) L = G.ri(1, 7); L = Math.min(L, D - 15); const gross = D - L; sa(pu, 'pyd', gross);
   const pr = z[5] / (1 - z[3]) * (L < 10 ? .3 : 1), pf = z[4] / (1 - z[3]), x = G.r(), hd = `${last(pu)} punts ${gross} yards from the ${from}.`;
   if (x < pr) {
-    if (G.r() < .01) { runoff(g, 13); endDrive(g, 'Punt'); if (otCheck(g)) return finish(g); score(g, op, 6); g.pos = op; g.pend = 'pat'; sa(rt, 'rtd'); return say(g, `${hd} ${last(rt)} fields it, finds the edge and is gone. Touchdown!`, { big: 'td', t: op }); }
+    const y = retYds(PRET), td = y === 100, to = td ? 100 : Math.min(97, L + y);
+    if (G.r() < pFlag(y)) {
+      const f = retPen(g, op, 1), foul = clamp(Math.round(L + Math.max(0, G.nrm(1, 7))), L, Math.min(to, 99)); runoff(g, td ? 13 : 12); if (done()) return finish(g); const back = f.on(foul); if (back < 20) sa(pu, 'p20'); const at = end(back);
+      return say(g, td ? `${hd} ${last(rt)} takes it all the way, but there is a flag! ${f.n} on the ${nick}. No touchdown, they start at the ${at}.` : `${hd} ${y > 0 ? `${last(rt)} brings it back ${to - L}, but a flag wipes it out.` : 'There is a flag on the return.'} ${f.n} on the ${nick}, who start at the ${at}.`, { kind: 'pen', big: td || y >= 30 ? 'flg' : '' });
+    }
+    if (td) { runoff(g, 13); endDrive(g, 'Punt'); if (otCheck(g)) return finish(g); score(g, op, 6); g.pos = op; g.pend = 'pat'; sa(rt, 'rtd'); return say(g, `${hd} ${last(rt)} fields it, finds the edge and is gone. Touchdown!`, { big: 'td', t: op }); }
     if (G.r() < .022) { runoff(g, 9); if (done()) return finish(g); const at = end(100 - L, t); return say(g, `${hd} ${last(rt)} drops it, and ${S.T[t].nick} recover at the ${at}!`, { kind: 'punt', big: 'int' }); }
-    const ret = Math.min(99 - L, Math.round(-Math.log(1 - G.r()) * 10.2)); runoff(g, 12); if (L + ret < 20) sa(pu, 'p20'); if (done()) return finish(g); const at = end(L + ret); return say(g, `${hd} ${ret > 0 ? `${last(rt)} brings it back ${ret} to the ${at}.` : `${last(rt)} is dropped right there at the ${at}.`}`, { kind: 'punt', big: ret >= 30 ? 'big' : '' });
+    const ret = to - L; runoff(g, 12); if (L + ret < 20) sa(pu, 'p20'); if (done()) return finish(g); const at = end(L + ret); return say(g, `${hd} ${ret > 0 ? `${last(rt)} brings it back ${ret} to the ${at}.` : `${last(rt)} is dropped right there at the ${at}.`}`, { kind: 'punt', big: ret >= 30 ? 'big' : '' });
   }
-  runoff(g, 8); if (L < 20) sa(pu, 'p20'); if (done()) return finish(g); const at = end(L); return say(g, `${hd} ${x < pr + pf ? `Fair catch at the ${at}.` : G.r() < .6 ? `Downed at the ${at}.` : `Out of bounds at the ${at}.`}`, { kind: 'punt', big: L <= 5 ? 'good' : '' });
+  runoff(g, 8); if (L < 20) sa(pu, 'p20'); if (done()) return finish(g); const pf2 = G.r() < .034 ? retPen(g, op, 1) : 0, at = pf2 ? spot(g, L, op) : end(L), fly = pf2 ? end(pf2.on(L)) : ''; if (pf2) return say(g, `${hd} ${x < pr + pf ? 'Fair catch' : 'Downed'} at the ${at}, but ${pf2.n.toLowerCase()} on the ${nick} moves them back to the ${fly}.`, { kind: 'pen' }); return say(g, `${hd} ${x < pr + pf ? `Fair catch at the ${at}.` : G.r() < .6 ? `Downed at the ${at}.` : `Out of bounds at the ${at}.`}`, { kind: 'punt', big: L <= 5 ? 'good' : '' });
 }
 function decide(g, k, auto) {
   const w = g.wait; if (!w) return null; g.wait = null; const u = g.usr, s = g.S[u];
