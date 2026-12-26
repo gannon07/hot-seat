@@ -130,21 +130,48 @@ G.seeds = c => G.confRank(c).slice(0, 7);
 // ---------- clinched and eliminated ----------
 // z top seed, y division, x playoff spot, e eliminated. Only given when no combination of the games left can change it.
 G.clinch = () => {
-  const left = S.sched.filter(g => !g.done), key = S.year + '|' + left.length + '|' + S.phase; if (G._cl && G._cl.k === key && G._cl.s === S.sched) return G._cl.o; const o = {}, off = ['pre', 'fa', 'scout', 'draft', 'camp'].includes(S.phase); if (!off) for (const c of ['AFC', 'NFC']) {
+  const left = S.sched.filter(g => !g.done), key = S.year + '|' + left.length + '|' + S.phase; if (G._cl && G._cl.k === key && G._cl.s === S.sched) return G._cl.o; const o = {}, off = ['pre', 'fa', 'scout', 'draft', 'camp'].includes(S.phase); if (!off) for (const c of ['AFC', 'NFC']) Object.assign(o, G.clConf(c));
+  G._cl = { k: key, s: S.sched, o }; return o;
+};
+// the same for one conference, as if the games in fx ([game, 1 if the road team wins]) were already over
+G.clConf = (c, fx = []) => {
+  const o = {}, left = S.sched.filter(g => !g.done && !fx.some(x => x[0] === g)); {
     const ts = Object.keys(S.T).filter(t => S.T[t].conf === c), gl = left.filter(g => ts.includes(g.a) || ts.includes(g.h)), cnt = {}; for (const t of ts) cnt[t] = gl.filter(g => g.a === t || g.h === t).length;
-    const B = G.tbl(), lo = {}, hi = {}, D = {}; for (const t of ts) { lo[t] = B[t].w; hi[t] = B[t].w + cnt[t]; (D[S.T[t].div] = D[S.T[t].div] || []).push(t); }
+    const B = G.tbl(fx), lo = {}, hi = {}, D = {}; for (const t of ts) { lo[t] = B[t].w; hi[t] = B[t].w + cnt[t]; (D[S.T[t].div] = D[S.T[t].div] || []).push(t); }
     const h2h = (a, b) => !gl.some(g => g.a === a && g.h === b || g.a === b && g.h === a) && B[a].g.some(x => x[0] === b) && pctOf(B[a].g.filter(x => x[0] === b)) > .5, over = (a, l) => { const c = l.filter(b => b !== a && hi[b] >= lo[a]); return !c.length || c.length === 1 && hi[c[0]] === lo[a] && h2h(a, c[0]); };   // a finishes ahead of everyone in l: more wins, or one possible tie already won head to head
     const spots = (a, f) => sum(Object.values(D), l => Math.max(0, l.filter(b => b !== a && f(b)).length - 1));
     for (const a of ts) { const mine = D[S.T[a].div], dv = over(a, mine); o[a] = dv && over(a, ts) ? 'z' : dv ? 'y' : spots(a, b => hi[b] >= lo[a]) <= 2 ? 'x' : mine.some(b => lo[b] > hi[a]) && spots(a, b => lo[b] > hi[a]) >= 3 ? 'e' : ''; }
     if (ts.every(t => cnt[t] <= 1)) {                               // one game or fewer each: try every combination
       const see = {}; for (const t of ts) see[t] = [99, -1]; for (let m = 0; m < 1 << gl.length; m++) {
-        const amb = [], l = G.confRank(c, G.tbl(gl.map((g, i) => [g, m >> i & 1])), gl.length ? amb : null), at = {}; l.forEach((t, i) => { at[t] = [i, i]; });
+        const amb = [], l = G.confRank(c, G.tbl(fx.concat(gl.map((g, i) => [g, m >> i & 1]))), gl.length ? amb : null), at = {}; l.forEach((t, i) => { at[t] = [i, i]; });
         for (const g of amb) { const p = g.map(t => l.indexOf(t)), a = Math.min(...p), b = Math.max(...p); for (const t of g) { at[t][0] = Math.min(at[t][0], a); at[t][1] = Math.max(at[t][1], b); } }       // a tie that comes down to strength of schedule or points could still go either way
         for (const t of ts) { see[t][0] = Math.min(see[t][0], at[t][0]); see[t][1] = Math.max(see[t][1], at[t][1]); } }
       for (const t of ts) { const [a, b] = see[t], v = b === 0 ? 'z' : b <= 3 ? 'y' : b <= 6 ? 'x' : a >= 7 ? 'e' : '', r = { '': 0, e: 0, x: 1, y: 2, z: 3 }; if (!o[t] || r[v] > r[o[t]]) o[t] = v || o[t]; }
     }
   }
-  G._cl = { k: key, s: S.sched, o }; return o;
+  return o;
+};
+// What team t can settle this week. For each thing at stake (z, y, x or e) the shortest ways it happens for certain: { me: 1 win, 0 loss, null either way, l: [[game, 1 if the road team wins]] }
+G.stakes = t => {
+  if (S.phase !== 'week' || S.week < 10) return []; const c = S.T[t].conf, left = S.sched.filter(g => !g.done), key = [S.year, S.week, left.length, t].join('|'); G._sk = G._sk && G._sk.s === S.sched && G._sk.n === left.length ? G._sk : { s: S.sched, n: left.length }; if (G._sk[key]) return G._sk[key];
+  const R = { '': 0, e: 0, x: 1, y: 2, z: 3 }, cur = G.clinch()[t], out = [], mine = left.find(g => g.w === S.week && (g.a === t || g.h === t)), inC = b => S.T[b].conf === c, wk = left.filter(g => g.w === S.week && g !== mine && (inC(g.a) || inC(g.h))), last = left.every(g => g.w === S.week); if (cur === 'e' || cur === 'z') return G._sk[key] = out;
+  const my = v => mine ? [[mine, (mine.a === t ? 1 : 0) === v ? 1 : 0]] : [], goals = ['z', 'y', 'x'].filter(k => R[k] > R[cur]).concat(cur ? [] : ['e']), hit = (k, s) => k === 'e' ? s === 'e' : R[s] >= R[k];
+  let all = null; if (last) {                                     // final week: every way the games can fall, once
+    const mk = 'm' + c; if (!G._sk[mk]) { const gl = left.filter(g => inC(g.a) || inC(g.h)), l = []; for (let m = 0; m < 1 << gl.length; m++) { const amb = []; l.push([G.confRank(c, G.tbl(gl.map((g, i) => [g, m >> i & 1])), amb), amb]); } G._sk[mk] = { gl, l }; }
+    all = { gl: G._sk[mk].gl, r: [] }; for (const [l, amb] of G._sk[mk].l) { const i = l.indexOf(t); let a = i, b = i; for (const g of amb) if (g.includes(t)) { const p = g.map(x => l.indexOf(x)); a = Math.min(a, ...p); b = Math.max(b, ...p); } all.r.push(a >= 7 ? 'e' : b === 0 ? 'z' : b <= 3 ? 'y' : b <= 6 ? 'x' : ''); }
+  }
+  const B = G.tbl(), cnt = b => left.filter(g => g.a === b || g.h === b).length, w = B[t].w, n = cnt(t), memo = {};
+  const test = (k, fx) => { if (all) { const f = fx.map(([g, v]) => [all.gl.indexOf(g), v]); return all.r.every((s, m) => f.some(([i, v]) => (m >> i & 1) !== v) || hit(k, s)); } const id = fx.map(([g, v]) => S.sched.indexOf(g) + ':' + v).sort().join(); return hit(k, memo[id] === undefined ? memo[id] = G.clConf(c, fx)[t] : memo[id]); };
+  for (const k of goals) {
+    const lit = []; for (const g of wk) for (const v of [0, 1]) { const win = v ? g.a : g.h, los = v ? g.h : g.a; if (last) { lit.push([g, v]); continue; }
+      if (k === 'e') { if (inC(win) && B[win].w + 1 >= w + n - 1 && B[win].w <= w + n) lit.push([g, v]); } else if (inC(los) && (k !== 'y' || S.T[los].div === S.T[t].div) && B[los].w + cnt(los) >= w && B[los].w + cnt(los) - 1 <= w + 1) lit.push([g, v]); }
+    const good = k === 'e' ? 0 : 1, found = [], sub = (a, b) => (a.me === null || a.me === b.me) && a.l.every(x => b.l.includes(x)), bases = mine ? [null, good] : [null], mx = last ? wk.length : 3;
+    const top = (me, l) => (me === null ? [] : my(me)).concat(l);
+    for (let sz = 0; sz <= mx && found.length < 12; sz++) for (const me of bases) { const go = (i, l) => { if (l.length === sz) { const q = { me, l }; if (!found.some(f => sub(f, q)) && test(k, top(me, l))) found.push(q); return; } for (let j = i; j < lit.length; j++) { if (l.some(x => x[0] === lit[j][0]) || lit.length - j < sz - l.length) continue; go(j + 1, l.concat([lit[j]])); } }; go(0, []); }
+    if (found.length) out.push({ k, l: found.sort((a, b) => a.l.length + (a.me === null ? .5 : 0) - b.l.length - (b.me === null ? .5 : 0)) });
+  }
+  // the bigger prize covers the smaller one when both come the same way
+  const id = q => q.l.map(f => f.me + f.l.map(x => S.sched.indexOf(x[0]) + ':' + x[1]).sort().join()).sort().join('/'); return G._sk[key] = out.filter((q, i) => q.k === 'e' || !out.some((z, j) => j < i && z.k !== 'e' && id(z) === id(q)));
 };
 G.clNews = was => { const now = G.clinch(), r = { '': 0, e: 0, x: 1, y: 2, z: 3 }; for (const t in now) { const a = now[t], b = was[t] || ''; if (a === b || !a) continue; if (a === 'e') { if (t === G.ut()) G.news(`The ${S.T[t].nick} are out of the playoff race.`, 'Your team', 1); } else if (r[a] > r[b]) G.news(`The ${S.T[t].nick} clinch ${a === 'z' ? `the ${S.T[t].conf} top seed and a bye` : a === 'y' ? `the ${S.T[t].conf} ${S.T[t].div}` : 'a playoff spot'}.`, 'Playoff race', t === G.ut() ? 1 : 0); } };
 G.powerUpdate = () => { S.pw = {}; const l = Object.keys(S.T).map(t => { const T = S.T[t], g = T.w + T.l + T.t2, x = G.str(t); return { t, v: x.ovr + (g ? (T.pf - T.pa) / g * .22 * Math.min(1, g / 9) : 0) }; }).sort((a, b) => b.v - a.v); l.forEach((x, i) => { S.pw[x.t] = i + 1; S.T[x.t].pv = x.v; }); return l; };
