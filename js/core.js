@@ -60,6 +60,24 @@ G.irWho = t => {
 };
 G.irNo = p => !p.ir.ret ? 'Out for the season.' : p.irb && p.irb[0] === S.year && p.irb[1] > 1 ? 'He has come back twice already, the most allowed.' : p.ir.n < IR_MIN ? `${IR_MIN - p.ir.n} more game${IR_MIN - p.ir.n > 1 ? 's' : ''} before he can return.` : p.inj ? `Still hurt, about ${p.inj} week${p.inj > 1 ? 's' : ''}.` : !p.ir.used && !G.irLeft(p.t) ? 'You have used all your returns.' : '';   // '' means he can come back
 G.offIR = p => { const T = S.T[p.t]; (T.irB = (T.irB || []).filter(e => e[1] === S.year)).push([p.n, S.year]); p.irb = [S.year, p.irb && p.irb[0] === S.year ? p.irb[1] + 1 : 1]; if (!p.ir.used) T.irU = (T.irU || 0) + 1; p.ir = 0; G.auto(p.t, true); };
+// when a hurt player plays again. Each week played heals one week, and 26 more come off by training camp.
+// { w } a week this season, { pr } a playoff round, { nx } a week of the coming season, 0 when he is ready for camp
+const HEAL = 26;
+G.backAt = p => {
+  const k = p.inj || 0, wk = S.phase === 'week' || S.phase === 'pre', po = S.phase === 'playoffs'; if (!wk && !po) return { nx: S.phase === 'camp' ? 1 + k : k > HEAL ? 1 + k - HEAL : 0 };
+  const now = po ? 19 + S.pr : S.week; let w = now + k; const T = S.T[p.t], out = po && T && !(S.pg || []).some(g => g.a === p.t || g.h === p.t) && !(S.pr === 0 && T.po && T.seed === 1); if (p.ir && !p.ir.ret || out) w = Math.max(w, 23);      // nothing left to come back to this year
+  if (p.ir && p.ir.ret && w < 23) { let n = IR_MIN - p.ir.n, v = now; for (; n > 0 && v < 23; v++) { const g = v < 19 ? G.gameOf(p.t, v) : 1; if (g && !g.done) n--; } w = Math.max(w, v); }
+  if (w > 22) { const r = k - (23 - now) - HEAL; return { nx: r > 0 ? 1 + r : 0, over: 1 }; } return w > 18 ? { pr: w - 19 } : { w };
+};
+G.outLab = p => { const b = G.backAt(p); return b.over ? 'Out season' : b.nx == null ? `Out ${p.inj} wk` : b.nx ? `Back Week ${b.nx}` : 'Ready for camp'; };
+G.backNote = p => {
+  const b = G.backAt(p), T = S.T[p.t], vs = w => { const g = T && G.gameOf(p.t, w); return g ? ` ${g.a === p.t ? 'at' : 'against'} the ${S.T[g.a === p.t ? g.h : g.a].nick}` : ''; };
+  if (b.nx != null) return (b.over ? p.ir && !p.ir.ret ? 'He went on injured reserve without a return, so his season is over. ' : 'Out for the rest of this season. ' : '') + (!b.nx ? 'He should be ready for training camp.' : b.nx === 1 ? 'He should be ready for Week 1.' : `He should be back in Week ${b.nx}${['fa', 'scout', 'draft', 'camp'].includes(S.phase) ? '' : ' next season'} and miss the first ${b.nx - 1 === 1 ? 'week' : b.nx - 1 + ' weeks'}.`);
+  const ir = p.ir && G.backAt({ ...p, ir: 0 }), late = ir && (ir.w || 19 + ir.pr) < (b.w || 19 + b.pr) ? ` Injured reserve keeps him out at least ${IR_MIN} games.` : '';
+  if (b.pr != null) return `He could be back for the ${['wild card round', 'divisional round', 'conference title game', 'Super Bowl'][b.pr]}${T ? `, if the ${T.nick} are still playing` : ''}.${late}`;
+  if (p.ir && !p.inj && b.w === S.week) return `He is healthy and can come off injured reserve now.`;
+  if (T && !vs(b.w)) return `He should be healthy by Week ${b.w}, a bye, so his next game is Week ${b.w + 1}${vs(b.w + 1)}.${late}`; return `He should be back in Week ${b.w}${vs(b.w)}.${late}`;
+};
 G.irReady = t => G.irOpen() ? G.irs(t).filter(p => !G.irNo(p)).sort((a, b) => b.ovr - a.ovr) : [];
 G.irReset = () => { for (const p of G.all()) { if (p.ir) p.ir = 0; if (p.elv) p.elv = 0; } for (const t in S.T) { S.T[t].irU = S.T[t].irP = 0; G.auto(t, true); } };
 G.all = () => Object.values(S.P);
