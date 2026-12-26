@@ -308,7 +308,12 @@ function play(g, go4) {
   if (kind === 'run' && !txt.includes('pulls')) { } else if (kind === 'run') T.ry += Math.min(y, 100 - g.yl);
   if (g.yl + y > 100) y = 100 - g.yl;
   const e0 = { from: g.yl, y, kind, big, dn: g.dn, dist: g.dist };
-  let tm = stop ? G.ri(5, 8) : hurry ? G.ri(12, 20) : bleed || sit ? G.ri(41, 45) : O.fast ? G.ri(28, 37) : O.slow ? G.ri(39, 46) : G.ri(36, 45);
+  // Getting out of bounds stops the clock in the last 2 minutes of the half and the last 5 of the game. Teams in a hurry work the sideline, more so with no timeouts (real plays, 2021 to 2026).
+  if (!stop && !tov && !go4 && kind !== 'sack' && kind !== 'int' && g.yl + y < 100 && g.yl + y > 0 && (g.q === 2 && g.clk <= 120 || g.q === 4 && g.clk <= 300 || g.q >= 5 && g.clk <= 300)) {
+    const fast = hurry && (g.clk <= 120 || g.q >= 5), scr = txt.includes('pulls it down'), po = kind === 'pass' ? fast ? g.to[t] ? .29 : .36 : hurry ? .19 : .15 : scr ? (fast ? .42 : bleed || sit ? .1 : .3) : fast ? .13 : bleed || sit ? .03 : .08;
+    if (G.r() < po) { stop = true; if (hurry) txt = txt.replace('on the slant for', 'on a quick out for').replace('over the middle for', 'by the sideline for').replace('up the gut', 'around the edge').replace(/\.$/, '') + (scr ? ' and gets out of bounds.' : G.pick([', and he gets out of bounds.', ' and steps out to stop the clock.'])); }
+  }
+  let tm = stop ? G.ri(5, 8) : hurry ? G.ri(14, 23) : bleed || sit ? G.ri(41, 45) : O.fast ? G.ri(28, 37) : O.slow ? G.ri(39, 46) : G.ri(36, 45);
   let useTO = '';                                                // whose timeout stops the clock after this play. Only spent if the play leaves it running.
   const mineD = g.usr === op && g.watch && S.U.role === 'hc', soon = warnDue(g) && g.clk > 120 && g.clk < WARN_SOON;
   if (!stop && !mineD && g.to[op] > 0 && !soon && (bleed && g.clk < 150 || !bleed && G.r() < saveTO(g, g.yl + y, diff))) { useTO = op; tm = 7; }
