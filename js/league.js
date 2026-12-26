@@ -157,14 +157,15 @@ G.picksOf = t => S.picks.filter(k => k.t === t && k.y <= G.draftY() + 2 && !k.us
 G.proj = (p, i) => { const a = G.age(p), pk = PEAK[p.pos]; let o = p.ovr; for (let k = 0; k < i; k++) o += a + k < 27 ? Math.max(0, p.pot - o) * .3 : a + k >= pk ? -(p.pos === 'RB' ? 2.4 : 1.3) : 0; return o; };
 G.pv = (p, t) => {                                               // value of a player to team t (null = neutral)
   const y0 = G.capY(), dir = t ? S.T[t].dir || 'middle' : 'middle', inS = S.phase === 'week', w0 = inS ? clamp((19 - S.week) / 18, .05, 1) : 1, end = p.con ? Math.max(p.con.end, y0) : y0; let v = 0; const a = G.age(p);
+  const left = 19 - S.week, live = ['pre', 'week', 'playoffs'].includes(S.phase), avail = live && p.inj ? clamp((left - p.inj) / Math.max(1, left), 0, 1) : 1, old = p.pos === 'K' || p.pos === 'P' ? 0 : Math.max(0, a - PEAK[p.pos] - 3);   // share of the season he can still play, and years past the age teams pay for
   const tag = p.con && p.con.tp === 'tag', n = Math.min(4, end - y0 + 1);
   for (let i = 0; i < n; i++) {
-    const o = G.proj(p, i), y = y0 + i, r = p.con && G.row(p, y); let b = G.mvPct(p.pos, o, 25) * (p.pos === 'QB' ? clamp(.35 + (o - 74) * .13, .3, 1.75) : 1); let c = r ? (r[1] + r[3]) / G.cap(y) * 100 : .3; if (i === 0) { b *= w0; c *= 1 - G.paidP(p, y); }
+    const o = G.proj(p, i), y = y0 + i, r = p.con && G.row(p, y); let b = G.mvPct(p.pos, o, 25) * (p.pos === 'QB' ? clamp(.35 + (o - 74) * .13, .3, 1.75) : 1); let c = r ? (r[1] + r[3]) / G.cap(y) * 100 : .3; if (i === 0) { b *= w0 * avail; c *= 1 - G.paidP(p, y); }
     b *= i === 0 ? { contend: 1.32, push: 1.15, middle: 1, rebuild: a >= 27 ? .5 : .85, tank: a >= 27 ? .35 : .75 }[dir] : i === 1 ? { contend: 1.05, push: 1, middle: 1, rebuild: a >= 28 ? .75 : 1.05, tank: a >= 28 ? .65 : 1.08 }[dir] : 1;
     let net = b * (1 + .6 * Math.pow(clamp((o - 74) / 23, 0, 1), 1.3)) - c * .92; if (net < 0 && i > 0 && r && r[4] < r[1] * .5) net = 0; v += net * Math.pow(.84, i);
   }
-  const rights = G.mvPct(p.pos, p.ovr, a + 1); if (tag) v += rights * 1.15; else if (end === y0) v += rights * .13; else if (p.con && p.con.tp === 'rookie') v += rights * .25;
-  let pts = v * 29; if (p.pos === 'K' || p.pos === 'P') pts *= .35; if (p.inj > 4) pts *= p.inj > 17 ? .6 : .8; if (p.req) pts *= .88;
+  const rights = G.mvPct(p.pos, p.ovr, a + 1); if (tag) v += rights * 1.15; else if (end === y0) v += rights * .13 * (old ? 0 : avail ? 1 : .35); else if (p.con && p.con.tp === 'rookie') v += rights * .25;
+  let pts = v * 29; if (p.pos === 'K' || p.pos === 'P') pts *= .35; if (pts > 0 && p.inj > 4) pts *= live ? (avail ? .95 : .85) : p.inj > 17 ? .6 : .8; if (pts > 0 && old) pts *= Math.pow(.84, old); if (p.req) pts *= .88;
   if (t && p.t !== t && pts > 0) {                                // fit: does he start here?
     const l = G.ros(t).filter(q => q.pos === p.pos).sort((x, y) => y.ovr - x.ovr), s = l[STARTERS[p.pos] - 1]; const up = p.ovr - (s ? s.ovr : 55); pts *= up <= -3 ? .4 : up <= 0 ? .68 : up > 6 ? 1.12 : 1; if (p.pos === 'QB' && l[0] && l[0].ovr >= p.ovr - 1) pts *= .35;
   }
