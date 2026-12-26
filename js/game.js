@@ -141,17 +141,20 @@ const isUser = (g, side) => g.usr && g.watch && g.pos && (side === 'o' ? g.pos =
 const TWO = { q2: { '-5': .11, '-2': .38, 1: .36, 5: .19 }, q3: { '-18': .78, '-12': .13, '-11': .12, '-10': .7, '-9': .22, '-8': .11, '-5': .6, '-2': .92, 1: .64, 4: .1, 5: .55, 12: .21, 19: .36 },
   q4: { '-19': .22, '-18': .9, '-16': .55, '-13': .88, '-12': .31, '-10': 1, '-9': .44, '-8': .4, '-5': 1, '-2': .95, 1: .94, 4: .36, 5: 1, 7: .13, 12: .86, 15: .29, 19: .29, 26: .17 },
   end: { '-25': .18, '-19': .5, '-18': .68, '-17': .64, '-16': .78, '-15': .14, '-13': .85, '-12': .7, '-11': .18, '-10': 1, '-9': .35, '-8': .56, '-5': 1, '-2': 1, '-1': .12, 1: 1, 4: .64, 5: 1, 7: .1, 12: .78, 15: .25, 19: .22 } };
-const twoP = (g, d) => (g.q === 2 ? TWO.q2 : g.q === 3 ? TWO.q3 : g.q === 4 ? (g.clk > 420 ? TWO.q4 : TWO.end) : g.q >= 5 ? { '-2': 1, '-1': .19 } : {})[d] || 0;
+// Down 1 after a late touchdown, tie it or go for the win: how often real coaches went for two by time left (149 tries, 2021 to 2026). Road teams gamble more. In overtime all five went.
+const winTwo = g => g.q >= 5 ? .9 : g.q === 4 ? (g.clk <= 30 ? .36 : g.clk <= 60 ? .3 : g.clk <= 120 ? .15 : g.clk <= 300 ? .11 : g.clk <= 600 ? .02 : 0) * (g.neutral ? 1 : g.pos === g.home ? .65 : 1.35) : 0;
+const twoOk = g => { const o = g.S[g.pos], d = g.S[opp(g, g.pos)]; return clamp(.475 + (G.off(o.u) + o.bo - G.def(d.u) - d.bd) * .012, .3, .65); };
+const twoP = (g, d) => d === -1 && g.q >= 4 ? winTwo(g) : (g.q === 2 ? TWO.q2 : g.q === 3 ? TWO.q3 : g.q === 4 ? (g.clk > 420 ? TWO.q4 : TWO.end) : g.q >= 5 ? { '-2': 1, '-1': .19 } : {})[d] || 0;
 function pat(g) {
   const t = g.pos, d = lead(g, t), p2 = twoP(g, d); if (g.q >= 5 && g.otp >= 1 && d > 0) { g.pend = null; return finish(g); }
   if (isUser(g, 'o') && S.U.role === 'hc' && (p2 >= (g.q === 2 ? .3 : .15) || g.q >= 3 && [-9, -8, -1, 4].includes(d)) && g.ask2 !== g.n) {
-    g.ask2 = g.n; g.dec++; g.wait = { type: 'decision', kind: 'two', title: 'Kick or go for two?', text: `Touchdown. You ${d === 0 ? 'are tied' : d > 0 ? `lead by ${d}` : `trail by ${-d}`} with ${mmss(g.clk)} left in the ${g.q >= 5 ? 'overtime' : g.q === 2 ? 'second' : g.q === 3 ? 'third' : 'fourth'}.`, opts: [{ k: 'xp', l: 'Kick it', h: 'About 95% good' }, { k: 'two', l: 'Go for two', h: 'Roughly 48%, better with your best people' }], def: p2 >= .5 ? 'two' : 'xp' }; return g.wait;
+    const win = d === -1 && (g.q >= 5 || g.q === 4 && g.clk <= 300); g.ask2 = g.n; g.dec++; g.wait = { type: 'decision', kind: 'two', title: win ? 'Tie it, or go for the win?' : 'Kick or go for two?', text: `Touchdown! You ${d === 0 ? 'are tied' : d > 0 ? `lead by ${d}` : `trail by ${-d}`} with ${mmss(g.clk)} left in ${g.q >= 5 ? 'overtime' : 'the ' + (g.q === 2 ? 'second' : g.q === 3 ? 'third' : 'fourth')}.${win ? g.q >= 5 ? ' Make it and the game is over.' : g.clk <= 5 ? ' One play decides it.' : ` Make it and you lead by 1. Miss it and you need ${g.clk <= 110 ? 'an onside kick' : 'a stop'}.` : ''}`, opts: [{ k: 'xp', l: win ? 'Kick to tie' : 'Kick it', h: 'About 95% good' }, { k: 'two', l: win ? 'Go for two and the win' : 'Go for two', h: `Staff says ${Math.round(twoOk(g) * 100)}%` }], def: p2 >= .5 ? 'two' : 'xp' }; return g.wait;
   }
   return patDo(g, G.r() < p2);
 }
 function patDo(g, two) {
   const t = g.pos, o = g.S[t], d = g.S[opp(g, t)]; let e;
-  if (two) { const ok = G.r() < clamp(.475 + (G.off(o.u) + o.bo - G.def(d.u) - d.bd) * .012, .3, .65); if (ok) score(g, t, 2); e = say(g, ok ? 'The two-point try is good.' : 'The two-point try fails.', { kind: 'pat', big: ok ? 'good' : '' }); }
+  if (two) { const ok = G.r() < twoOk(g); if (ok) score(g, t, 2); e = say(g, ok ? 'The two-point try is good.' : 'The two-point try fails.', { kind: 'pat', big: ok ? 'good' : '' }); }
   else { const ok = G.r() < clamp(.945 + (o.u.kr - 76) * .003 - (g.cold ? .03 : 0), .85, .995); if (ok) score(g, t, 1); sa(o.u.k, 'xa'); if (ok) sa(o.u.k, 'xm'); e = say(g, ok ? 'Extra point is good.' : `${last(o.u.k)} misses the extra point.`, { kind: 'pat' }); }
   endDrive(g, 'Touchdown'); if (otCheck(g)) { g.pend = null; g.clk = 0; g.force = 1; if (g.sc[g.away] !== g.sc[g.home]) { const f = finish(g); f.txt = e.txt + ' ' + f.txt; return f; } }
   g.rec = opp(g, t); g.pend = 'kick'; return e;
