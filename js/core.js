@@ -73,10 +73,13 @@ G.place = (p, t) => { G.unplace(p); p.t = t; p.ps = 0; p.pk = 0; if (t !== 'FA' 
 // put a new man on the depth chart behind everyone at least as good, without touching the order you set
 G.slot = (p, t) => { const d = S.T[t] && S.T[t].dep; if (!d || p.ir) return; const l = d[p.pos] = d[p.pos] || []; if (l.includes(p.i)) return; const k = l.findIndex(i => S.P[i] && S.P[i].ovr < p.ovr); k < 0 ? l.push(p.i) : l.splice(k, 0, p.i); };
 G.unplace = p => { if (p.ir) p.ir = 0; if (p.wv) p.wv = 0; if (S.R[p.t]) { S.R[p.t] = S.R[p.t].filter(i => i !== p.i); S.PS[p.t] = S.PS[p.t].filter(i => i !== p.i); const d = S.T[p.t].dep; if (d) for (const k in d) d[k] = d[k].filter(i => i !== p.i); } };
-// practice squad: 16 spots, at most 6 for players with more than two years in the league
+// practice squad: 16 spots, at most 6 for players with more than two accrued seasons
 const PS_MAX = 16, PS_VET = 6;
-G.psVets = t => G.pss(t).filter(p => p.ex > 2).length;
-G.psVetOk = (p, t) => p.ex <= 2 || G.psVets(t) < PS_VET;
+// What counts is accrued seasons: years with six or more weeks on a roster, not years in the league. p.ac holds the ones that differ, from real rosters.
+G.acc = p => { if (p.ac === undefined && !p.gen && p.ex > 2) { G._ac = G._ac || Object.fromEntries(DATA.players.filter(q => q.ac !== undefined).map(q => [q.i, [q.ac, q.ex]])); const a = G._ac[p.i]; if (a) p.ac = a[0] + Math.max(0, p.ex - a[1]); } return p.ac ?? p.ex; };
+G.yng = p => G.acc(p) <= 2;
+G.psVets = t => G.pss(t).filter(p => !G.yng(p)).length;
+G.psVetOk = (p, t) => G.yng(p) || G.psVets(t) < PS_VET;
 G.toPS = (p, t) => { G.unplace(p); p.t = t; p.ps = 1; S.PS[t].push(p.i); if (!p.con) p.con = G.minCon(p, 1); };
 G.retire = p => { G.unplace(p); p.t = 'RET'; p.con = null; p.ry = S.year; };
 

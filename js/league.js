@@ -25,7 +25,14 @@ G.matchups = y => {
   return out;
 };
 // Puts the 272 games into 18 weeks. Starts from any legal calendar, then keeps trading games between two weeks while it gets better.
-// Byes in weeks 5 to 14 and never more than 6 teams, division games only in Week 18, no quick rematches, few three-game trips, Detroit and Dallas home on Thanksgiving.
+// Byes in weeks 5 to 14 and never more than 6 teams, division games only in Week 18, no quick rematches, few three-game trips, Detroit and Dallas home on Thanksgiving, the champion home in week 1, teams that share a stadium rarely home together.
+// ---------- the NFL calendar: week 1 is the Thursday after Labor Day, and the holidays fall where they fall ----------
+G.thu = (y, w) => { const d = new Date(Date.UTC(y, 8, 1)).getUTCDay(); return Date.UTC(y, 8, 1 + (8 - d) % 7 + 3 + (w - 1) * 7); };
+G.thxW = y => { const d = new Date(Date.UTC(y, 10, 1)).getUTCDay(), t = Date.UTC(y, 10, 1 + (11 - d) % 7 + 21); return Math.round((t - G.thu(y, 1)) / 6048e5) + 1; };   // week 12, or 13 when Labor Day comes early
+G.xmas = y => { const t = Date.UTC(y, 11, 25), d = new Date(t).getUTCDay(), k = (t - G.thu(y, 1)) / 864e5; return { d, w: Math.floor(k / 7) + 1 + (d === 2 || d === 3 ? 1 : 0), n: d === 2 || d === 3 ? 2 : 3 }; };   // three games, two when it is midweek
+const SLOTN = { KO: 'season opener', TNF: 'Thursday night', SNF: 'Sunday night', MNF: 'Monday night', TE: 'Thanksgiving Eve', TG: 'Thanksgiving', BF: 'Black Friday', XM: 'Christmas Day', SAT: 'Saturday' };
+const EARLY = ['TNF', 'TE', 'TG', 'BF'];
+G.dateOf = g => { if (g.s === 'INT') return ''; if (g.w === 18 && !g.s && S.week < 18) return ''; const t = g.s === 'XM' ? Date.UTC(S.year, 11, 25) : G.thu(S.year, g.w) + 864e5 * ({ KO: S.year === 2026 ? -1 : 0, TNF: 0, TG: 0, TE: -1, BF: 1, SAT: 2, MNF: 4 }[g.s] ?? 3); return new Date(t).toLocaleDateString('en-US', { timeZone: 'UTC', ...(['TNF', 'SNF', 'MNF', 'SAT', 'BF'].includes(g.s) ? {} : { weekday: 'short' }), month: 'short', day: 'numeric' }); };
 G.calendar = ms => {
   const T = Object.keys(S.T), ix = {}; T.forEach((t, i) => { ix[t] = i; }); const g = ms.map(m => ({ a: ix[m[0]], h: ix[m[1]], d: m[2], w: 0 })), at = T.map(() => Array(19).fill(null)), put = (x, w) => { x.w = w; at[x.a][w] = at[x.h][w] = x; }, cut = x => { at[x.a][x.w] = at[x.h][x.w] = null; x.w = 0; };
   for (const x of g) x.r = x.d ? g.find(z => z.a === x.h && z.h === x.a) : null;
@@ -39,11 +46,12 @@ G.calendar = ms => {
     if (!ok) { const w = G.ri(1, 17), p = [at[x.a][w], at[x.h][w]]; for (const z of new Set(p)) if (z) { cut(z); q.unshift(z); } put(x, w); }
   }
   if (q.length) return null;
-  const DET = ix.DET, DAL = ix.DAL, JAX = ix.JAX, tc = t => { const r = at[t]; let c = 0, run = 0, last = -1; for (let w = 1; w <= 18; w++) { const x = r[w]; if (!x) { if (w < 5 || w > 14) c += 400; continue; } const h = x.h === t ? 1 : 0; if (h === last) { run++; if (run === 3) c += h ? 5 : 14; if (run === 4) c += 60; } else { run = 1; last = h; } if (x.r && x.a === t) { const d = Math.abs(x.w - x.r.w); c += d < 2 ? 200 : d < 3 ? 24 : d < 4 ? 14 : 0; } if (w === 12 && (t === DET || t === DAL) && !h) c += 150; } if ((t === DET || t === DAL) && !r[12]) c += 150; if (t === JAX) c += (r[5] && r[5].a === t ? 0 : 150) + (r[6] && r[6].h === t ? 0 : 150) + (r[7] ? 40 : 0) + [r[5], r[6]].reduce((q, x) => q + (x && x.d ? 40 : 0), 0); return c; };
+  const tw = G.thxW(S.year), CH = S.champs && S.champs.length ? ix[S.champs[S.champs.length - 1][1]] : -1, PR = { [ix.NYG]: ix.NYJ, [ix.NYJ]: ix.NYG, [ix.LA]: ix.LAC, [ix.LAC]: ix.LA };   // two pairs share a stadium
+  const DET = ix.DET, DAL = ix.DAL, JAX = ix.JAX, tc = t => { const r = at[t]; let c = 0, run = 0, last = -1; for (let w = 1; w <= 18; w++) { const x = r[w]; if (!x) { if (w < 5 || w > 14) c += 400; continue; } const h = x.h === t ? 1 : 0; if (h === last) { run++; if (run === 3) c += h ? 5 : 14; if (run === 4) c += 60; } else { run = 1; last = h; } if (x.r && x.a === t) { const d = Math.abs(x.w - x.r.w); c += d < 2 ? 200 : d < 3 ? 24 : d < 4 ? 14 : 0; } if (w === tw && (t === DET || t === DAL) && !h) c += 150; if (PR[t] !== undefined && h && at[PR[t]][w] && at[PR[t]][w].h === PR[t]) c += 22; } if ((t === DET || t === DAL) && !r[tw]) c += 150; if (t === CH && !(r[1] && r[1].h === t)) c += 150; if (t === JAX) c += (r[5] && r[5].a === t ? 0 : 150) + (r[6] && r[6].h === t ? 0 : 150) + (r[7] ? 40 : 0) + [r[5], r[6]].reduce((q, x) => q + (x && x.d ? 40 : 0), 0); return c; };
   const bye = Array(19).fill(0); for (const r of at) for (let w = 1; w < 18; w++) if (!r[w]) bye[w]++; const bc = n => n > 6 ? (n - 6) * 60 : 0; const cost = T.map((t, i) => tc(i)); let tot = cost.reduce((a, b) => a + b, 0) + bye.reduce((a, b) => a + bc(b), 0);
   const N = 26000; for (let k = 0; k < N && tot > 0; k++) {
     const hot = 30 * (1 - k / N) ** 2 + .3; let t = G.ri(0, 31); if (k % 3) for (let z = 0; z < 6 && !cost[t]; z++) t = G.ri(0, 31); const i = G.ri(1, 17); let j = G.ri(1, 16); if (j >= i) j++;
-    const [o, seen] = chain(t, i, j); if (!o.length) continue; const ts = new Set(seen); for (const x of o) if (x.r) { ts.add(x.a); ts.add(x.h); } const b0 = bc(bye[i]) + bc(bye[j]); let di = 0; for (const u of seen) di += (at[u][i] ? 1 : 0) - (at[u][j] ? 1 : 0);
+    const [o, seen] = chain(t, i, j); if (!o.length) continue; const ts = new Set(seen); for (const x of o) if (x.r) { ts.add(x.a); ts.add(x.h); } for (const u of [...ts]) if (PR[u] !== undefined) ts.add(PR[u]); const b0 = bc(bye[i]) + bc(bye[j]); let di = 0; for (const u of seen) di += (at[u][i] ? 1 : 0) - (at[u][j] ? 1 : 0);
     swap(o, i, j); let d = bc(bye[i] + di) + bc(bye[j] - di) - b0; const nc = []; for (const u of ts) { const c = tc(u); nc.push([u, c]); d += c - cost[u]; }
     if (d <= 0 || G.r() < Math.exp(-d / hot)) { for (const [u, c] of nc) cost[u] = c; bye[i] += di; bye[j] -= di; tot += d; } else swap(o, i, j);
   }
@@ -57,14 +65,34 @@ G.stad = t => t === 'JAX' && S.year === 2027 ? 'Camping World Stadium, Orlando' 
 // Prime time and international games: the same number each week as the real 2026 schedule, better teams on more often.
 G.slots = (sc, y) => {
   const pt = {}, tn = {}, it = {}, wk = (t, w) => sc.find(x => x.w === w && (x.a === t || x.h === t)), nine = afcNine(y) ? 'AFC' : 'NFC', q = t => 5 - S.T[t].pl + (16 - ((S.pw || {})[t] || 16)) / 10; for (const t in S.T) pt[t] = tn[t] = it[t] = 0;
-  const need = {}; for (const g of DATA.league.schedule) if (g[3] && g[3] !== 'INT') need[g[3] + g[0]] = (need[g[3] + g[0]] || 0) + 1;
+  const tw = G.thxW(y), xm = G.xmas(y), need = {}; for (let w = 1; w < 18; w++) { need['SNF' + w] = need['MNF' + w] = 1; if (w > 1 && w !== tw) need['TNF' + w] = 1; } const xs = { 4: 'TNF', 0: 'SNF', 1: 'MNF' }[xm.d]; if (xs) delete need[xs + xm.w];
   const run = (s, f) => { for (const w of G.shuffle([...Array(18)].map((_, i) => i + 1))) for (let k = need[s + w] || 0; k > 0; k--) { let b = null, bs = -1e9; for (const x of sc) { if (x.w !== w || x.s) continue; const v = f(x, w) + G.r() * 3; if (v > bs) { bs = v; b = x; } } b.s = s; for (const t of [b.a, b.h]) { pt[t]++; if (s === 'TNF') tn[t]++; } } };
-  const thx = (x, w) => w === 12 && ['DET', 'DAL'].includes(x.h) ? -99 : 0, big = x => q(x.a) + q(x.h) + (G.isRival(x.a, x.h) ? 1 : 0) - 1.1 * (pt[x.a] + pt[x.h]) - 30 * ((pt[x.a] > 5) + (pt[x.h] > 5));
+  const sh = { NYG: 'NYJ', NYJ: 'NYG', LA: 'LAC', LAC: 'LA' }, both = x => sh[x.h] && sc.some(z => z.w === x.w && z.h === sh[x.h] && !z.s) ? 25 : 0, thx = x => both(x), big = x => q(x.a) + q(x.h) + (G.isRival(x.a, x.h) ? 1 : 0) - 1.1 * (pt[x.a] + pt[x.h]) - 30 * ((pt[x.a] > 5) + (pt[x.h] > 5));
+  // the special dates first
+  const one = (s, w, n, f) => { for (; n > 0; n--) { let b = null, bs = -1e9; for (const x of sc) { if (x.w !== w || x.s) continue; const v = f(x) + both(x) + G.r() * 2; if (v > bs) { bs = v; b = x; } } if (!b || bs < -1e6) return; b.s = s; pt[b.a]++; pt[b.h]++; } };
+  const ch = S.champs && S.champs.length ? S.champs[S.champs.length - 1][1] : ''; one('KO', 1, 1, x => x.h === ch ? 99 : -1e7); one('TG', tw, 2, x => ['DET', 'DAL'].includes(x.h) ? 99 : -1e7); one('TG', tw, 1, x => big(x) * 1.3); one('BF', tw, 1, big); one('TE', tw, 1, big); one('XM', xm.w, xm.n, x => big(x) * 1.3 - ((xm.d === 2 || xm.d === 3) && [x.a, x.h].some(t => (wk(t, xm.w + 1) || {}).s) ? 9 : 0)); one('SAT', 17, 2, big);
   // overseas: the Jaguars twice in London, everyone else hosts about once every four years, starting with whoever has waited longest
   const io = S.intl = S.intl || DATA.league.schedule.filter(g => g[3] === 'INT').reduce((o, g) => (o[g[2]] = START, o), {});
   for (const [w, city] of G.abroad(y)) { let b = null, bs = -1e9; for (const x of sc) { if (x.w !== w || x.s) continue; const jx = x.a === 'JAX' || x.h === 'JAX', v = G.r() * 2 + (w === 5 || w === 6 ? jx ? 99 : 0 : jx ? -99 : 0) + (S.T[x.h].conf === nine ? 8 : 0) + Math.min(6, y - (io[x.h] || START - 2)) * 2 - 14 * (it[x.a] + it[x.h]) - (S.T[x.a].div === S.T[x.h].div && S.T[x.a].conf === S.T[x.h].conf ? 5 : 0); if (v > bs) { bs = v; b = x; } } b.s = 'INT'; b.c = city; it[b.a]++; it[b.h]++; io[b.h] = y; }
   run('TNF', (x, w) => thx(x, w) - 5 * (tn[x.a] + tn[x.h]) - 20 * ((tn[x.a] > 1) + (tn[x.h] > 1)) - (it[x.a] + it[x.h] && [x.a, x.h].some(t => (wk(t, w - 1) || {}).s === 'INT') ? 30 : 0) + big(x) * .4);
-  run('SNF', (x, w) => thx(x, w) + big(x) * 1.3); run('MNF', (x, w) => thx(x, w) + big(x) - ([x.a, x.h].some(t => (wk(t, w + 1) || {}).s === 'TNF') ? 60 : 0));
+  run('SNF', (x, w) => thx(x, w) + big(x) * 1.3); run('MNF', (x, w) => thx(x, w) + big(x) - ([x.a, x.h].some(t => EARLY.includes((wk(t, w + 1) || {}).s) || (wk(t, w + 1) || {}).s === 'XM' && xm.d > 1) ? 60 : 0));
+  for (const x of sc) if (!x.s && x.w < 18 && sh[x.h] && x.h < sh[x.h] && sc.some(z => z.w === x.w && z.h === sh[x.h] && !z.s)) { const z = sc.find(q => q.w === x.w && q.s === 'SNF'); if (z) { z.s = ''; x.s = 'SNF'; } }   // two games in one stadium the same afternoon: one moves to Sunday night
+};
+// Saves from before the special dates existed: label this year's games
+G.fixSched = () => { S.yx = S.year; if (S.year !== START || !S.sched) return; for (const g of DATA.league.schedule) if (g[3] && !['INT', 'SNF', 'MNF'].includes(g[3])) { const x = S.sched.find(z => z.w === g[0] && z.a === g[1] && z.h === g[2]); if (x) x.s = g[3]; } };
+// Flex scheduling, by the league's rules: Sunday night twice in weeks 5 to 10 and any week from 11, Monday night from week 12, Thursday night twice from week 13. Only Sunday afternoon games move in.
+const SHARE = { NYG: 'NYJ', NYJ: 'NYG', LA: 'LAC', LAC: 'LA' };
+G.clash = x => !!SHARE[x.h] && S.sched.some(z => z.w === x.w && z.h === SHARE[x.h] && !z.s);
+G.draw = x => sum([x.a, x.h], t => G.pct(S.T[t]) + (17 - ((S.pw || {})[t] || 16)) / 50) + (G.isRival(x.a, x.h) ? .08 : 0);
+G.flexTV = () => {
+  const w = S.week, F = S.fxn = S.fxn && S.fxn.y === S.year ? S.fxn : { y: S.year, e: 0, t: 0 }, wk = (t, k) => S.sched.find(z => z.w === k && (z.a === t || z.h === t)) || {};
+  const go = (s, k, ok) => { const cur = S.sched.find(z => z.w === k && z.s === s); if (!cur || cur.done || !ok || G.clash(cur)) return 0; const l = S.sched.filter(z => z.w === k && !z.s && !(s === 'MNF' && [z.a, z.h].some(t => EARLY.includes(wk(t, k + 1).s))) && !(s === 'TNF' && [z.a, z.h].some(t => wk(t, k - 1).s === 'MNF' || S.sched.filter(q => q.s === 'TNF' && (q.a === t || q.h === t)).length > 1))).sort((a, b) => G.draw(b) - G.draw(a)), b = l[0]; if (!b || G.draw(cur) > 1.15 || G.draw(b) < G.draw(cur) + (s === 'TNF' ? .85 : .6)) return 0; cur.s = ''; b.s = s; G.news(`Week ${k} change: ${S.T[b.a].nick} at ${S.T[b.h].nick} moves to ${SLOTN[s]}. ${S.T[cur.a].nick} at ${S.T[cur.h].nick} moves to Sunday afternoon.`, 'Schedule'); return 1; };
+  if (w + 2 >= 5 && w + 2 <= 13) F.e += go('SNF', w + 2, w + 2 > 10 || F.e < 2) && w + 2 <= 10 ? 1 : 0; if (w + 1 >= 14 && w + 1 <= 17) go('SNF', w + 1, 1); if (w + 2 >= 12 && w + 2 <= 17) go('MNF', w + 2, 1); if (w + 3 >= 13 && w + 3 <= 17) F.t += go('TNF', w + 3, F.t < 2);
+};
+// Week 18 is set once week 17 is over: the biggest game on Sunday night, the next three on Saturday
+G.wk18 = () => {
+  const cl = S.cl || {}, out = t => cl[t] === 'e', v = x => { const l = [x.a, x.h], d = Math.abs(G.pct(S.T[x.a]) - G.pct(S.T[x.h])); const top = Object.keys(S.T).filter(t => S.T[t].conf === S.T[x.a].conf && S.T[t].div === S.T[x.a].div).sort(G.cmp).slice(0, 2); return G.draw(x) + (top.includes(x.a) && top.includes(x.h) && d < .07 ? 1.2 : 0) + sum(l, t => out(t) ? -.7 : cl[t] ? 0 : .5); };
+  const l = S.sched.filter(x => x.w === 18 && !x.done).sort((a, b) => v(b) - v(a)); for (const x of l) x.s = ''; if (l[0]) l[0].s = 'SNF'; for (const x of l.slice(1, 4)) x.s = 'SAT'; { const c = l.find(x => !x.s && G.clash(x)); if (c && l[3]) { l[3].s = ''; c.s = 'SAT'; } } if (l[0]) G.news(`Week 18 is set. ${S.T[l[0].a].nick} at ${S.T[l[0].h].nick} closes the season on Sunday night.`, 'Schedule', 1);
 };
 G.makeSchedule = () => {
   if (S.year === START) { S.sched = DATA.league.schedule.map(g => ({ w: g[0], a: g[1], h: g[2], s: g[3] || '' })); return; }
@@ -309,14 +337,14 @@ G.trimPS = t => { if (!G.ai(t)) return; const v = p => p.ovr + (p.pot - p.ovr) *
     .slice(PS_MAX).forEach(p => G.cut(p, false, true)); };
 // AI teams keep practice squads full, one player at a time in turn so nobody is left short: young players first, veterans in the last few spots, undrafted camp players if the market runs dry
 G.fillPS = weekly => {
-  const ts = G.shuffle(Object.keys(S.T).filter(t => weekly && t === G.ut() ? S.U.mode === 'coach' : G.ai(t))).filter(t => S.PS[t].length < PS_MAX); if (!ts.length) return; const all = G.fap().filter(p => p.ovr < 70 && !p.inj && p.pos !== 'K' && p.pos !== 'P'), yg = all.filter(p => p.ex <= 2), old = all.filter(p => p.ex > 2), skill = POS.filter(x => x !== 'K' && x !== 'P');
+  const ts = G.shuffle(Object.keys(S.T).filter(t => weekly && t === G.ut() ? S.U.mode === 'coach' || !!S.auto : G.ai(t))).filter(t => S.PS[t].length < PS_MAX); if (!ts.length) return; const all = G.fap().filter(p => p.ovr < 70 && !p.inj && p.pos !== 'K' && p.pos !== 'P'), yg = all.filter(G.yng), old = all.filter(p => !G.yng(p)), skill = POS.filter(x => x !== 'K' && x !== 'P');
   for (let n = 0; n < PS_MAX; n++) for (const t of ts) { if (S.PS[t].length >= PS_MAX) continue; const v = G.psVets(t) < PS_VET, wantVet = v && old.length && S.PS[t].length >= PS_MAX - 5 && old[0].ovr > (yg[0] ? yg[0].ovr + (yg[0].pot - yg[0].ovr) * .3 : 0), p = (wantVet && old.shift()) || yg.shift() || (v && old.shift()) || G.mkFill(G.pick(skill)); G.toPS(p, t); }
 };
 // ---------- signing players off other teams' practice squads ----------
 // Straight to the 53, never to another practice squad. He holds that spot for three weeks. Not from the team you play next.
 G.pkOn = p => !!(p.pk && p.pk[0] === S.year && S.phase === 'week' && S.week <= p.pk[1]);
 G.nextOpp = t => { if (S.phase === 'playoffs') { const g = (S.pg || []).find(x => !x.done && (x.a === t || x.h === t)); return g ? (g.a === t ? g.h : g.a) : ''; } let g = G.gameOf(t); if (g && g.done) g = G.gameOf(t, S.week + 1); return g ? (g.a === t ? g.h : g.a) : ''; };
-G.psTake = (p, t) => { const from = p.t; G.place(p, t); p.con = G.minCon(p); p.pk = [S.year, S.week + 2]; p.mor = 64; p.tru = 58; if (G.ai(t)) { G.wvRoom(t, [p.i]); } G.auto(t, t === G.ut()); if (p.ovr >= 70 || [t, from].includes(S.U.team)) G.news(`${S.T[t].nick} sign ${p.pos} ${p.n} off the ${S.T[from].nick} practice squad.`, 'Transactions'); };
+G.psTake = (p, t) => { const from = p.t; G.place(p, t); p.con = G.minCon(p); p.pk = [S.year, S.week + 2]; p.mor = 64; p.tru = 58; if (from === S.U.team) { const z = { i: p.i, n: p.n, pos: p.pos, ovr: p.ovr, t, y: S.year, w: S.week }; (S.psL = S.psL || []).push(z); S.psH = [z, ...(S.psH || [])].slice(0, 12); } if (G.ai(t)) { G.wvRoom(t, [p.i]); } G.auto(t, t === G.ut()); if (p.ovr >= 70 || [t, from].includes(S.U.team)) G.news(`${S.T[t].nick} sign ${p.pos} ${p.n} off the ${S.T[from].nick} practice squad.`, from === S.U.team ? 'Your team' : 'Transactions', from === S.U.team ? 1 : 0); };
 G.psNo = (p, t) => { if (!p.ps || !S.T[p.t] || p.t === t || !['week', 'playoffs'].includes(S.phase)) return 'He cannot be signed right now.'; if (G.nextOpp(t) === p.t) return `You play the ${S.T[p.t].nick} next, so you cannot sign anyone off their practice squad this week.`; if (G.nAct(t) >= 53) return 'You are at 53. Cut someone or use injured reserve first.'; if (G.minSal(p.ex) * (1 - G.paid(S.year)) > G.space(t)) return 'You do not have the cap room, even for the minimum.'; return ''; };
 // The user signs one. Now and then his team moves him up to its own 53 to keep him, which is settled once per player and week.
 G.psSign = p => {
@@ -348,6 +376,12 @@ G.moreUDFA = () => { for (let i = 0; i < UDFA; i++) { const pos = G.wpick(POS, x
 G.cheap = (pos, t) => G.fap(pos).filter(p => p.ovr < 77 && G.ask(p, t).apy < G.minSal(p.ex) * 1.9 && !(p.cb && p.cb[0] === t && p.cb[1] === S.year));
 // better free agents left over: teams with need and money sign them at their price
 G.aiSignings = () => { const l = G.fap().filter(p => p.ovr >= 73).slice(0, 30); for (const p of l) { const ts = Object.keys(S.T).filter(t => G.ai(t) && !(p.cb && p.cb[0] === t && p.cb[1] === S.year)).map(t => { const q = G.ros(t).filter(z => z.pos === p.pos).sort((a, b) => b.ovr - a.ovr), s = q[STARTERS[p.pos] - 1]; return { t, up: p.ovr - (s ? s.ovr : 58), sp: G.budget(t) }; }).filter(x => x.up > -1 && x.sp > 0).sort((a, b) => b.up - a.up); for (const x of ts.slice(0, 4)) { const a = G.ask(p, x.t), c = G.makeCon(p, 1, a.apy, { gtd: .3, bonus: .1 }); if (c.y[0][1] + c.y[0][2] > x.sp || G.r() > .7) continue; G.sign(p, x.t, c); if (p.ovr >= 80) G.news(`${G.full(x.t)} sign ${p.pos} ${p.n} for one year, ${G.money(a.apy)}.`, 'Signing'); G.fixRoster(x.t); break; } } };
+// Ten of the 16 practice squad spots need players with two accrued seasons or less, so every position keeps some on the market. Topped up once a week.
+const YG = { QB: 5, RB: 10, WR: 14, TE: 9, OT: 11, OG: 11, C: 6, EDGE: 11, DT: 11, LB: 12, CB: 13, S: 11 };
+G.youngFill = () => {
+  const k = S.year + S.phase + S.week; if (S.yf === k || !['pre', 'week', 'playoffs'].includes(S.phase)) return; S.yf = k; const n = {}; for (const p of G.fap()) if (G.yng(p) && p.ovr < 72 && !p.inj) n[p.pos] = (n[p.pos] || 0) + 1;
+  for (const pos in YG) for (let i = n[pos] || 0; i < YG[pos]; i++) { const ex = G.ri(0, 2), o = clamp(Math.round(G.nrm(59.5, 2)), 55, 65); G.mkPlayer(pos, o, clamp(o + Math.round(Math.abs(G.nrm(3, 4))), o, 76), 22 + ex + G.ri(0, 1), { ex, dy: S.year - ex }); }
+};
 G.mkFill = pos => G.mkPlayer(pos, G.ri(54, 60), G.ri(58, 64), G.ri(23, 26));
 
 // ---------- player creation ----------
