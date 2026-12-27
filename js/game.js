@@ -94,9 +94,11 @@ const retYds = Q => { const x = G.r(); if (x >= Q[Q.length - 1][0]) return 100; 
 const kFlag = y => y < 25 ? .055 : y < 30 ? .08 : y < 35 ? .115 : y < 40 ? .155 : y < 50 ? .2 : .26, pFlag = y => y < 15 ? .095 : y < 30 ? .13 : .19;
 // Who returns kicks and punts, by spot on the depth chart (share of real returns, 2023 to 2025): mostly the last receivers and backup running backs, now and then a corner, almost never a starter. The last number covers everyone deeper.
 const RETW = { k: { WR: [.007, .04, .045, .055, .37], RB: [.03, .105, .28], CB: [.008, .005, .005, .046] }, p: { WR: [.036, .074, .077, .148, .54], RB: [.004, .004, .036], CB: [.005, .005, .007, .065] } };
+// Among backups, years in the league matter a little: young backs get more kickoffs, and hardly anyone is still returning by year ten (2023 to 2025).
+const retAge = (p, k) => p.ex >= 9 ? (k === 'k' ? .35 : .6) : k === 'k' && p.pos === 'RB' ? p.ex <= 3 ? 1.2 : .7 : 1;
 const retPool = (t, k, off = []) => Object.entries(RETW[k]).flatMap(([pos, w]) => {
-  const l = (S.T[t].dep[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.ir && !p.inj && !p.hold && !off.includes(p.i)), top = Math.min(w.length - 1, l.length > STARTERS[pos] ? l.length - 1 : l.length), sp = p => Math.max(4, p.sk[pos === 'CB' ? 2 : 0] - 65) ** 2, deep = l.slice(top), tot = sum(deep, sp), rest = sum(w.slice(top), x => x);
-  return l.map((p, i) => [p, i < top ? w[i] : rest * sp(p) / tot]);          // the faster of the backups gets it
+  const l = (S.T[t].dep[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.ir && !p.inj && !p.hold && !off.includes(p.i)), top = Math.min(w.length - 1, l.length > STARTERS[pos] ? l.length - 1 : l.length), sp = p => Math.max(4, p.sk[pos === 'CB' ? 2 : 0] - 65) ** 2 * retAge(p, k), deep = l.slice(top), tot = sum(deep, sp), rest = sum(w.slice(top), x => x);
+  return l.map((p, i) => [p, i < top ? w[i] : rest * sp(p) / tot]);          // the faster of the backups gets it, with a lean to younger ones
 });
 // a team keeps the same main returner through the season, with others mixed in, more so on kickoffs
 const retMan = (g, t, k = 'k') => {
