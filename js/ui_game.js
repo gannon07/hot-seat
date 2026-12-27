@@ -28,10 +28,24 @@ const shortDlg = () => {
   <div class="btns" style="margin-top:18px">${btn('Back', 'irSkip', '', 'p')}${sh.length && G.gm() ? btn('Free agents', 'go', 'fa', 's') : ''}${btn('Not yet', 'close', '', 's')}</div></div>`);
 };
 A.kick2 = () => { UI.dlgR = null; $('#dlg').close(); kick_(); };
+// Every game runs on the same real-world clock, so on a Sunday some are over, some are on and some have not started. Minutes since kickoff at each point of the game clock are medians from real 2025 games.
+const gMin = (q, m, s, pl) => q <= 4 ? q * 15 - m - s / 60 : 60 + (q - 5) * 15 + (pl ? 15 : 10) - m - s / 60;
+const RMIN = [[0, 0], [7.5, 16], [12.5, 28], [17.5, 43], [22.5, 56], [27.5, 75], [30, 84], [30.01, 98], [32.5, 104], [37.5, 117], [42.5, 129], [47.5, 144], [52.5, 158], [57.5, 173], [60, 182], [70, 207], [100, 282]];
+const rLerp = (x, i, j) => { let n = RMIN.findIndex(z => z[i] >= x); if (n < 1) n = n < 0 ? RMIN.length - 1 : 1; const a = RMIN[n - 1], b = RMIN[n]; return a[j] + (b[j] - a[j]) * (x - a[i]) / (b[i] - a[i]); };
+const gameAt = o => {                                            // another game at this moment of yours
+  const g = GM.g, now = GM.k + rLerp(g.q === 3 && g.clk >= 900 ? 30.01 : gMin(g.q, Math.floor(g.clk / 60), g.clk % 60, g.pl), 0, 1), el = (now - o.k) / o.pc; if (el < 0) return { s: 2, l: o.t }; const e = rLerp(el, 1, 0);
+  if (el >= rLerp(o.end, 0, 1)) return { s: 1, l: o.end > 60 ? 'Final, OT' : 'Final', a: o.as, h: o.hs }; const z = o.sc.filter(v => v[0] <= e).pop() || [0, 0, 0], q = Math.min(Math.floor(e / 15) + 1, o.end > 60 ? 9 : 4), len = q > 4 && !o.pl ? 10 : 15, r = Math.max(1, Math.round((q > 4 ? 60 + (q - 5) * 15 + len - e : q * 15 - e) * 60));
+  return { s: 0, l: e >= 30 && e <= 30.01 ? 'Halftime' : `${q > 4 ? 'OT' : 'Q' + q} ${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`, a: z[1], h: z[2] };
+};
+const othV = () => {
+  const l = GM.oth.map(o => ({ o, v: gameAt(o) })), one = ({ o, v }) => { const n = v.s === 2, f = v.s === 1; return `<div>${`<span class="${!n && v.a > v.h ? 'w' : ''}">${o.a}<b>${n ? '' : v.a}</b></span><span class="${!n && v.h > v.a ? 'w' : ''}">${o.h}<b>${n ? '' : v.h}</b></span>`}<i>${v.l}</i></div>`; };
+  const sec = [['On now', 0], ['Final', 1], ['Still to come', 2]].map(([t, k]) => { const q = l.filter(x => x.v.s === k).sort((a, b) => a.o.k - b.o.k); return q.length ? `<h3 class="othh">${t}</h3><div class="oth">${q.map(one).join('')}</div>` : ''; }).join('');
+  return sec ? sec + `<p class="sm mut" style="margin-top:12px">Times are Eastern.${GM.g.over && l.some(x => x.v.s !== 1) ? ' The rest of the games finish when you go back to the office.' : ''}</p>` : '<p class="mut">Yours is the only game on.</p>';
+};
 const kick_ = () => {
   if (G.ready().length) { toast(G.ready()[0]); return; } const x = G.myGame(); if (!x || x.done) return adv_(); Save.now();
-  const g = G.kickoff(true); const oth = []; for (const o of G.gamesNow()) if (o !== x && !o.done) { const q = G.newGame(o.a, o.h, { playoff: S.phase === 'playoffs' }); q.fin(); G.recordGame(o, q); oth.push({ a: o.a, h: o.h, qs: q.qs, as: o.as, hs: o.hs }); } if (S.phase === 'playoffs') { }
-  GM = { g, oth, sp: spGet(), e: null, tab: 'plays', path: [], fin: 0 }; UI.v = 'game'; V.game(1); scrollTo(0, 0); GM.tm = setTimeout(tickG, 900);
+  const g = G.kickoff(true); const oth = []; for (const o of G.gamesNow()) if (o !== x && !o.done) { const q = G.newGame(o.a, o.h, { playoff: S.phase === 'playoffs' }); q.fin(); G.recordGame(o, q); oth.push({ a: o.a, h: o.h, as: o.as, hs: o.hs, k: G.kick(o), t: G.kickT(o, 1), sc: G.scoring(q).map(z => [gMin(z[0], ...z[1].split(':').map(Number), q.pl), z[5], z[6]]), end: q.q > 4 ? gMin(q.q, Math.floor(q.clk / 60), q.clk % 60, q.pl) : 60, pl: q.pl, pc: .95 + hsh(o.a + o.h + S.week) % 100 / 1000 }); } if (S.phase === 'playoffs') { }
+  GM = { g, k: G.kick(x), oth, sp: spGet(), e: null, tab: 'plays', path: [], fin: 0 }; UI.v = 'game'; V.game(1); scrollTo(0, 0); GM.tm = setTimeout(tickG, 900);
 };
 // seconds between plays, each step about 30% quicker than the last. The choice is kept for the next game.
 const DELAY = [2800, 2100, 1500, 1050, 750, 450, 190], SPN = ['Slowest', 'Slower', 'Normal', 'Quicker', 'Fast', 'Faster', 'Fastest'];
@@ -73,7 +87,7 @@ function paintG() {
   if (GM.tab === 'plays') b = `<div class="pbp card">${g.log.slice(-60).reverse().map(p => `<div class="${p.big || ''}"><time>${p.q > 4 ? 'OT' : 'Q' + p.q} ${p.clk}</time><span>${playTag(p)}${esc(p.txt)}</span></div>`).join('')}</div>`;
   if (GM.tab === 'drives') b = `<div class="card scroll"><table><thead><tr><th>Team</th><th>Start</th><th class="n">Plays</th><th class="n">Yards</th><th>Result</th></tr></thead><tbody>${g.drives.slice().reverse().map(d => `<tr><td>${mark(d.t, 's')}</td><td>${d.s > 50 ? `${opp(g, d.t)} ${100 - d.s}` : `${d.t} ${d.s}`}</td><td class="n">${d.ply}</td><td class="n">${d.yds}</td><td>${d.res}</td></tr>`).join('')}</tbody></table></div>`;
   if (GM.tab === 'stats') { const A0 = g.ts[g.away], H0 = g.ts[g.home], r = (n, a, h) => `<tr><td class="n">${a}</td><td style="text-align:center" class="mut">${n}</td><td>${h}</td></tr>`; const ld = x => GM.box ? GM.box[x] : snapLive(g, x); b = `<div class="card" style="margin-bottom:12px"><h3>Scoring summary</h3>${qTbl(g.away, g.home, g.qs[g.away], g.qs[g.home])}${scSum(G.scoring(g), g.away, g.home)}</div><div class="card"><h3>Team stats</h3><table><thead><tr><th class="n">${S.T[g.away].nick}</th><th></th><th>${S.T[g.home].nick}</th></tr></thead><tbody>${r('Total yards', A0.yds, H0.yds)}${r('Passing', A0.py, H0.py)}${r('Rushing', A0.ry, H0.ry)}${r('First downs', A0.fd, H0.fd)}${r('Third downs', `${A0.td3}/${A0.at3}`, `${H0.td3}/${H0.at3}`)}${r('Turnovers', A0.to, H0.to)}${r('Sacks', A0.sk, H0.sk)}${r('Penalties', `${A0.pen}, ${A0.peny} yds`, `${H0.pen}, ${H0.peny} yds`)}${r('Possession', mmss(A0.top), mmss(H0.top))}</tbody></table></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(270px,1fr));margin-top:12px">${[g.away, g.home].map(x => `<div class="card"><h3>${S.T[x].nick}</h3>${ld(x).map(p => `<p class="sm" style="padding:5px 0"><b>${esc(p.n)}</b> <span class="mut">${p.pos}</span><br>${esc(p.s)}</p>`).join('') || '<p class="mut sm">Nothing yet.</p>'}</div>`).join('')}</div>`; }
-  if (GM.tab === 'scores') { const q = Math.min(g.q, 5), fr = g.over ? 1 : 1 - g.clk / 900; b = `<div class="oth">${GM.oth.map(o => { const sc = x => g.over ? (x === o.a ? o.as : o.hs) : sum(o.qs[x].slice(0, q - 1)) + (fr > .6 ? o.qs[x][q - 1] : fr > .3 ? Math.min(o.qs[x][q - 1], 7) : 0); const a = sc(o.a), h = sc(o.h); return `<div><span class="${a > h ? 'w' : ''}">${o.a}<b>${a}</b></span><span class="${h > a ? 'w' : ''}">${o.h}<b>${h}</b></span></div>`; }).join('') || '<p class="mut">Yours is the only game on.</p>'}</div>`; }
+  if (GM.tab === 'scores') b = othV();
   $('#g_t').innerHTML = tb + b;
 }
 const snapLive = (g, t) => snap(g, t);

@@ -32,7 +32,29 @@ G.thxW = y => { const d = new Date(Date.UTC(y, 10, 1)).getUTCDay(), t = Date.UTC
 G.xmas = y => { const t = Date.UTC(y, 11, 25), d = new Date(t).getUTCDay(), k = (t - G.thu(y, 1)) / 864e5; return { d, w: Math.floor(k / 7) + 1 + (d === 2 || d === 3 ? 1 : 0), n: d === 2 || d === 3 ? 2 : 3 }; };   // three games, two when it is midweek
 const SLOTN = { KO: 'season opener', TNF: 'Thursday night', SNF: 'Sunday night', MNF: 'Monday night', TE: 'Thanksgiving Eve', TG: 'Thanksgiving', BF: 'Black Friday', XM: 'Christmas Day', SAT: 'Saturday' };
 const EARLY = ['TNF', 'TE', 'TG', 'BF'];
-G.dateOf = g => { if (g.s === 'INT') return ''; if (g.w === 18 && !g.s && S.week < 18) return ''; const t = g.s === 'XM' ? Date.UTC(S.year, 11, 25) : G.thu(S.year, g.w) + 864e5 * ({ KO: S.year === 2026 ? -1 : 0, TNF: 0, TG: 0, TE: -1, BF: 1, SAT: 2, MNF: 4 }[g.s] ?? 3); return new Date(t).toLocaleDateString('en-US', { timeZone: 'UTC', ...(['TNF', 'SNF', 'MNF', 'SAT', 'BF'].includes(g.s) ? {} : { weekday: 'short' }), month: 'short', day: 'numeric' }); };
+G.dateOf = g => { if (g.s === 'INT') return new Date(G.thu(S.year, g.w) + 864e5 * Math.floor(G.kick(g) / 1440)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }); if (g.w === 18 && !g.s && S.week < 18) return ''; const t = g.s === 'XM' ? Date.UTC(S.year, 11, 25) : G.thu(S.year, g.w) + 864e5 * ({ KO: S.year === 2026 ? -1 : 0, TNF: 0, TG: 0, TE: -1, BF: 1, SAT: 2, MNF: 4 }[g.s] ?? 3); return new Date(t).toLocaleDateString('en-US', { timeZone: 'UTC', ...(['TNF', 'SNF', 'MNF', 'SAT', 'BF'].includes(g.s) ? {} : { weekday: 'short' }), month: 'short', day: 'numeric' }); };
+// Kickoff times, in minutes from midnight Eastern on the Thursday of that week. This season's are the real ones. Later seasons follow the real windows (2024 to 2026): most Sunday games at 1:00, home teams out west at 4:05 or 4:25, one or two big games at 4:25.
+const WESTT = ['SEA', 'SF', 'LA', 'LAC', 'LV', 'ARI', 'DEN'], hsh = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 99991; return h; }, atT = (d, h, m) => d * 1440 + h * 60 + m;
+const POT = [[atT(2, 16, 30), atT(2, 20, 10), atT(3, 13, 0), atT(3, 16, 30), atT(3, 20, 15), atT(4, 20, 15)], [atT(2, 16, 30), atT(2, 20, 10), atT(3, 15, 0), atT(3, 18, 30)], [atT(3, 15, 0), atT(3, 18, 30)], [atT(3, 18, 30)]];
+G.kicks = w => {
+  const l = S.sched.filter(x => x.w === w), set = (x, t) => { x.k = [x.s, t]; }, real = S.year === START && DATA.league.kick || {}, bad = x => !x.k || x.k[0] !== x.s, id = x => hsh(x.a + x.h + S.year), fresh = l.filter(x => !x.s).every(bad);
+  const grp = (s, ts) => { const q = l.filter(x => x.s === s); if (q.some(bad)) q.sort((a, b) => WESTT.includes(a.h) - WESTT.includes(b.h) || id(a) - id(b)).map((x, i, z) => z.length === 3 && SHARE[z[1].h] === z[2].h ? z[[1, 0, 2][i]] : x).forEach((x, i) => set(x, ts[Math.min(i, ts.length - 1)])); };
+  if (S.year === START) for (const x of l) { const t = real[`${w}|${x.a}|${x.h}`], day = { SAT: 2, '': 3, INT: 0 }[x.s]; if (t && bad(x) && day !== undefined && (x.s === 'INT' || Math.floor(t / 1440) === day)) set(x, t); }
+  const xd = Math.round((Date.UTC(S.year, 11, 25) - G.thu(S.year, w)) / 864e5); grp('XM', [atT(xd, 13, 0), atT(xd, 16, 30), atT(xd, 20, 15)]); grp('SAT', w === 18 ? [atT(2, 13, 0), atT(2, 16, 30), atT(2, 20, 0)] : [atT(2, 16, 30), atT(2, 20, 0)]);
+  for (const x of l) if (x.s && bad(x)) set(x, x.s === 'INT' ? x.c === 'Melbourne' ? atT(0, 20, 30) : /Rio|Sao/.test(x.c) ? atT(3, 16, 25) : x.c === 'Mexico' ? l.some(z => z.s === 'SNF') ? atT(3, 16, 25) : atT(3, 20, 20) : atT(3, 9, 30) : x.s === 'TG' ? x.h === 'DET' ? atT(0, 13, 0) : x.h === 'DAL' ? atT(0, 16, 30) : atT(0, 20, 20) : { KO: atT(S.year === 2026 ? -1 : 0, 20, 20), TNF: atT(0, 20, 15), TE: atT(-1, 20, 15), BF: atT(1, 15, 0), SNF: atT(3, 20, 20), MNF: atT(4, 20, 15) }[x.s]);
+  const sun = l.filter(x => !x.s), nw = sun.filter(bad); if (!nw.length) return;
+  if (S.year === START && w < 18) { for (const x of nw) set(x, WESTT.includes(x.h) ? atT(3, 16, 5) : atT(3, 13, 0)); return; }
+  if (!fresh) { for (const x of nw) set(x, WESTT.includes(x.h) ? atT(3, 16, 25) : atT(3, 13, 0)); return; }       // a game that lost its night slot
+  let n5 = 0, late = 0; const E = atT(3, 13, 0), dv = x => S.T[x.h].conf + S.T[x.h].div;
+  if (w === 18) { const ds = [...new Set(nw.map(dv))].sort((a, b) => b.endsWith('West') - a.endsWith('West') || hsh(a + S.year) - hsh(b + S.year)); const on = new Set(); for (const d of ds) if (late < Math.floor(nw.length / 2) - 1 || d.endsWith('West')) { on.add(d); late += nw.filter(x => dv(x) === d).length; } for (const x of nw) set(x, on.has(dv(x)) ? atT(3, 16, 25) : E); return; }     // rivals in one division play at the same time
+  for (const x of nw.slice().sort((a, b) => id(a) - id(b))) if (WESTT.includes(x.h)) { set(x, n5 < 2 && id(x) % 2 ? (n5++, atT(3, 16, 5)) : atT(3, 16, 25)); late++; }
+  const ot = nw.filter(x => !WESTT.includes(x.h)).sort((a, b) => G.draw(b) - G.draw(a)), up = clamp(4 - late, nw.some(x => x.k && x.k[1] === atT(3, 16, 25) && !bad(x)) ? 0 : 1, 2); ot.forEach((x, i) => set(x, i < up ? atT(3, 16, 25) : E));
+};
+G.kick = x => {
+  if (x.w === undefined) { if (!x.k) S.pg.slice().sort((a, b) => hsh(a.a + a.h) - hsh(b.a + b.h)).forEach((z, i) => { z.k = ['', POT[S.pr][Math.min(i, POT[S.pr].length - 1)]]; }); return x.k ? x.k[1] : null; }
+  if (x.w === 18 && !x.s && S.week < 18) return null; if (!x.k || x.k[0] !== x.s) G.kicks(x.w); return x.k[1];
+};
+G.kickT = (x, day) => { const k = G.kick(x); if (k === null) return ''; const d = Math.floor(k / 1440), m = k - d * 1440, h = Math.floor(m / 60); return `${day ? ['Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'][(d + 14) % 7] + ' ' : ''}${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 G.calendar = ms => {
   const T = Object.keys(S.T), ix = {}; T.forEach((t, i) => { ix[t] = i; }); const g = ms.map(m => ({ a: ix[m[0]], h: ix[m[1]], d: m[2], w: 0 })), at = T.map(() => Array(19).fill(null)), put = (x, w) => { x.w = w; at[x.a][w] = at[x.h][w] = x; }, cut = x => { at[x.a][x.w] = at[x.h][x.w] = null; x.w = 0; };
   for (const x of g) x.r = x.d ? g.find(z => z.a === x.h && z.h === x.a) : null;
@@ -79,7 +101,7 @@ G.slots = (sc, y) => {
   for (const x of sc) if (!x.s && x.w < 18 && sh[x.h] && x.h < sh[x.h] && sc.some(z => z.w === x.w && z.h === sh[x.h] && !z.s)) { const z = sc.find(q => q.w === x.w && q.s === 'SNF'); if (z) { z.s = ''; x.s = 'SNF'; } }   // two games in one stadium the same afternoon: one moves to Sunday night
 };
 // Saves from before the special dates existed: label this year's games
-G.fixSched = () => { S.yx = S.year; if (S.year !== START || !S.sched) return; for (const g of DATA.league.schedule) if (g[3] && !['INT', 'SNF', 'MNF'].includes(g[3])) { const x = S.sched.find(z => z.w === g[0] && z.a === g[1] && z.h === g[2]); if (x) x.s = g[3]; } };
+G.fixSched = () => { S.yx = S.year + .5; if (S.year !== START || !S.sched) return; for (const g of DATA.league.schedule) if (g[3] === 'SAT') { const x = S.sched.find(z => z.w === g[0] && z.a === g[1] && z.h === g[2]); if (x && !x.s && !x.done) x.s = 'SAT'; } for (const g of DATA.league.schedule) if (g[3] && !['INT', 'SNF', 'MNF'].includes(g[3])) { const x = S.sched.find(z => z.w === g[0] && z.a === g[1] && z.h === g[2]); if (x) x.s = g[3]; } };
 // Flex scheduling, by the league's rules: Sunday night twice in weeks 5 to 10 and any week from 11, Monday night from week 12, Thursday night twice from week 13. Only Sunday afternoon games move in.
 // The league rarely does it (26 Sunday night games from 2006 to 2020), so the scheduled game has to be bad and the replacement much better.
 const SHARE = { NYG: 'NYJ', NYJ: 'NYG', LA: 'LAC', LAC: 'LA' };
