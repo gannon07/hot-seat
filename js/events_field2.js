@@ -1551,7 +1551,7 @@
 
   HC('h2_po_overtime', { when: ['playoffs'], scene: 'office', w: 2, cd: 6 },
     'The overtime rules',
-    "Playoff overtime works differently, and you have asked the staff a trick question about it. Four of the nine people in the room got it wrong. One of the four was you. The {opp} may well be having the same meeting.",
+    "Overtime is nearly the same as in the regular season now, and the staff is sure it knows the rest. You ask what changes in the playoffs: 15-minute periods, three timeouts instead of two, and no ties, so you play until somebody wins. Four of the nine people in the room got it wrong. One of the four was you. The {opp} may well be having the same meeting.",
     ch('Drill it with the whole team',
       o(3, "You run three mock overtimes and lose two of them to yourself. It uses up the period that was meant for the goal line.", { prepD: 2, prepO: -1, culture: 1 })),
     ch('Put one person in charge',
