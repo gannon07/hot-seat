@@ -370,13 +370,20 @@ const CLN = { z: 'Clinched the top seed and a bye', y: 'Clinched the division', 
 const clT = t => { const l = G.clinch()[t]; return l ? `<span class="cl cl-${l}" title="${CLN[l]}" aria-label="${CLN[l]}">${l}</span>` : ''; };
 // ---------- what this week's games can settle ----------
 const STK = { z: ['Clinch the top seed and a bye if', 'the top seed and a bye'], y: ['Clinch the division if', 'the division'], x: ['Clinch a playoff spot if', 'a playoff spot'], e: ['Eliminated if', ''] };
-// one way it happens, in words. Each result names the team it is about: the one that has to lose for a clinch, or win for an elimination.
+// one way it happens, in words. Every other game reads the same way, with both teams named.
 const wayT = (f, k, t) => {
-  const u = t === S.U.team, T = S.T[t], nk = x => 'the ' + esc(S.T[x].nick), me = f.me === null ? [] : [f.me ? (u ? 'you win' : 'they win') : (u ? 'you lose' : 'they lose')], by = {}, full = [];
-  for (const [g, v] of f.l) { const w = v ? g.a : g.h, l = v ? g.h : g.a, on = k === 'e' ? w : l, ot = k === 'e' ? l : w, cl = S.T[on].conf === T.conf; if (cl && S.T[ot].conf !== T.conf) (by.o = by.o || []).push(nk(on)); else full.push(`${nk(w)} beat ${nk(l)}`); }
-  const s = listAnd(me.concat(by.o ? [`${listAnd(by.o)} ${by.o.length > 1 ? 'all ' : ''}${k === 'e' ? 'win' : 'lose'}`.replace('all ', by.o.length === 2 ? 'both ' : 'all ')] : [], full)); return s[0].toUpperCase() + s.slice(1);
+  const u = t === S.U.team, nk = x => 'the ' + esc(S.T[x].nick), me = f.me === null ? [] : [f.me ? (u ? 'you win' : 'they win') : (u ? 'you lose' : 'they lose')];
+  const b = listAnd(me.concat(f.l.map(([g, v]) => `${nk(v ? g.a : g.h)} beat ${nk(v ? g.h : g.a)}`))), nt = (f.nt || []).map(g => `${esc(S.T[g.a].nick)} at ${esc(S.T[g.h].nick)}`), n = nt.length ? `${listAnd(nt)} ${nt.length > 1 ? 'do not end in ties' : 'does not end in a tie'}` : '';
+  const s = b && n ? `${b}, as long as ${n}` : b || n; return s[0].toUpperCase() + s.slice(1);
 };
-const stakeTxt = (t, max = 4) => G.stakes(t).map(q => { const l = q.l.slice(0, max); return `<div class="stk"><b class="${q.k === 'e' ? 'b' : 'g'}">${q.l.length > 1 ? STK[q.k][0].replace(/ if$/, ' with any of these') : STK[q.k][0]}</b><ul>${l.map(f => `<li>${wayT(f, q.k, t)}</li>`).join('')}</ul>${q.l.length > max ? `<p class="sm mut">${q.l.length - max === 1 ? 'One other combination does it too.' : 'Other combinations do it too.'}</p>` : ''}</div>`; }).join('');
+// two ways that differ only in who wins one game are really one way: that game has a winner
+const foldW = l => {
+  l = l.slice(); for (let hit = 1; hit;) { hit = 0; for (let i = 0; i < l.length && !hit; i++) for (let j = i + 1; j < l.length && !hit; j++) {
+    const a = l[i], b = l[j], na = a.nt || [], nb = b.nt || []; if (a.me !== b.me || a.l.length !== b.l.length || na.length !== nb.length || !na.every(g => nb.includes(g))) continue;
+    if (!a.l.every(([g]) => b.l.some(z => z[0] === g))) continue; const df = a.l.filter(([g, v]) => b.l.find(z => z[0] === g)[1] !== v); if (df.length !== 1) continue;
+    l[i] = { me: a.me, l: a.l.filter(z => z !== df[0]), nt: na.concat(df[0][0]) }; l.splice(j, 1); hit = 1; } } return l;
+};
+const stakeTxt = (t, max = 4) => G.stakes(t).map(q0 => { const q = { k: q0.k, l: foldW(q0.l) }, l = q.l.slice(0, max); return `<div class="stk"><b class="${q.k === 'e' ? 'b' : 'g'}">${q.l.length > 1 ? STK[q.k][0].replace(/ if$/, ' with any of these') : STK[q.k][0]}</b><ul>${l.map(f => `<li>${wayT(f, q.k, t)}</li>`).join('')}</ul>${q.l.length > max ? `<p class="sm mut">${q.l.length - max === 1 ? 'One other combination does it too.' : 'Other combinations do it too.'}</p>` : ''}</div>`; }).join('');
 const stakeCard = () => {
   const t = S.U.team, g = t && S.phase === 'week' && S.week >= 10 && G.gameOf(t); if (!t || S.phase !== 'week' || S.week < 10 || g && g.done) return ''; const cur = G.clinch()[t], x = stakeTxt(t), o = g ? g.a === t ? g.h : g.a : null, y = o ? stakeTxt(o, 2) : ''; if (!x && !y && !(S.week >= 15 && cur !== 'e' && cur !== 'z')) return '';
   return `<section class="card"><h2>What is on the line</h2>${cur ? `<p class="mut">${{ x: 'You are in the playoffs.', y: 'You have won the division.', z: 'You have the top seed and a bye.', e: 'You are out of the playoff race.' }[cur]}</p>` : ''}${x || (cur === 'e' || cur === 'z' ? '' : `<p class="mut">${cur ? 'Nothing more can be locked up this week.' : 'You cannot clinch or be knocked out this week.'}</p>`)}${y ? `<h4 style="margin-top:14px">For the ${esc(S.T[o].nick)}</h4>${y}` : ''}<div class="btns" style="margin-top:12px">${btn('Playoff race', 'racego', '', 's')}</div></section>`;
