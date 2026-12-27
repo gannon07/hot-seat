@@ -176,6 +176,10 @@ G.restAll = t => Object.keys(RNEED).flatMap(pos => (S.T[t].dep[pos] || []).map(i
 G.restRec = t => {
   const el = G.els(t).slice(), out = []; while (el.length < EL_GAME) { let b = null; for (const i of G.restLow(t, el)) { const p = S.P[i], c = G.pss(t).filter(q => q.pos === p.pos && G.elOk(q) && !el.includes(q.i)).sort((x, y) => y.ovr - x.ovr)[0]; if (c && G.restCap(t, p.pos, el.concat(c.i)) > G.rests(t, el).filter(x => S.P[x].pos === p.pos).length) { b = [c.i, i]; break; } } if (!b) break; out.push(b); el.push(b[0]); } return out;
 };
+// what more is possible past his picks: starters there is already room to rest, then call-ups that would free others
+G.restMore = t => { const d = G.gdy(), old = d.rest || [], w = G.restWish(t); if (w.length < 6) return { free: [], rec: [] }; try { d.rest = [...new Set(w.concat(G.restAll(t)))]; const now = G.rests(t); if (w.some(i => !now.includes(i) && old.includes(i) && !G.restLow(t).includes(i))) return { free: [], rec: [] }; return { free: now.filter(i => !w.includes(i)), rec: G.restRec(t) }; } finally { d.rest = old; } };
+// every useful call-up this week: his own picks first
+G.restHelp = t => { const a = G.restWish(t).length ? G.restRec(t) : [], room = EL_GAME - G.els(t).length - a.length; return a.concat(room > 0 ? G.restMore(t).rec.filter(x => !a.some(y => y[0] === x[0] || y[1] === x[1])).slice(0, room) : []); };
 G.sits = (t, el = G.els(t), picks = G.picksGd(t) ? G.gdy().out : [], rest = G.rests(t, el)) => {   // who does not dress: hurt players, his picks, then the staff fills the rest
   const all = G.act(t).concat(el.map(i => S.P[i])), hurt = all.filter(p => !G.fit4(p)), ok = all.filter(G.fit4), ol = () => ok.filter(p => isOL(p) && !out.includes(p.i)).length, out = []; const need = () => Math.max(0, ok.length - (ol() >= 8 ? 48 : 47));
   for (const i of picks) { const p = S.P[i]; if (out.length < need() && p && ok.includes(p) && !out.includes(i)) out.push(i); } const mine = out.length;
