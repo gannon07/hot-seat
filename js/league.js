@@ -444,6 +444,14 @@ G.psEv = () => {
   const a = S.psAsk, u = G.ut(), p = a && S.P[a.i]; S.psAsk = null; if (!p || !p.ps || p.t !== u || !G.gm()) return null; const x = G.nAct(u) >= 53 ? G.psOut(u) : null, T = S.T[a.t];
   return { id: '_ps', pi: p.i, co: 0, by: a.t, cut: x ? x.i : 0, t: `The ${T.nick} want ${p.n}`, x: `They will sign him off your practice squad and put him on their 53. The only way to keep him is to give him a spot on yours.${x ? ' You are at 53, so someone would have to go.' : ''}`, o: [x ? 'Move him up and choose who goes' : 'Move him up to the 53', 'Let him go'], sc: 'phone', cat: 'roster' };
 };
+// desk items can be settled from another page: close the ones about a player who already moved, and keep the practice squad one matched to the roster as it stands
+G.deskFix = () => {
+  const u = G.ut(); if (!u) return; const full = G.nAct(u) >= 53;
+  for (const e of S.inbox || []) { if (e.done || !e.pi || e.co) continue; const p = S.P[e.pi], end = (x, k) => { e.done = 1; e.auto = 1; e.k = k; e.res = { x, d: [] }; }, nm = p ? p.n : 'He';
+    if (e.id === '_ps') { if (p && p.t === u && p.ps) { e.x = e.x.replace(/ You are at 53, so .*$/, '') + (full ? ' You are at 53, so someone would have to go.' : ''); e.o[0] = full ? 'Move him up and choose who goes' : 'Move him up to the 53'; if (!full) e.cut = 0; continue; }
+      S.psL = (S.psL || []).filter(z => z.i !== e.pi); if (p && p.t === u) { p.mor = clamp(p.mor + 12, 0, 100); end(`You already moved ${nm} up to your 53, so he turned the ${S.T[e.by].nick} down.`, 0); } else end(`${nm} is no longer on your practice squad, so there is nothing to answer.`, 1); }
+    else if ((!p || p.t !== u) && (EVENTS.find(z => z.id === e.id) || {}).subj !== 'wire') end(`${nm} is no longer on your team, so this one is settled.`, 0); }
+};
 G.psAns = (e, k) => {
   const u = G.ut(), p = S.P[e.pi]; if (!p || !p.ps || p.t !== u) return { x: 'He is no longer on your practice squad, so there is nothing to answer.', d: [] };
   if (!k) { let gone = ''; let dn = 0; if (G.nAct(u) >= 53) { const q = S.P[e.cut], x = q && q.t === u && !q.ps && !q.ir ? q : G.psOut(u); if (x && e.ir === x.i) { G.toIR(x); gone = ` ${x.n} goes on injured reserve.`; } else if (x) { G.cut(x); const o = G.waive(x, u); if (!o && e.dn === x.i) dn = x; gone = dn ? ` ${x.n} takes his spot on the practice squad.` : ` You released ${x.n}${o ? `, and the ${S.T[o].nick} claimed him` : ''}.`; } } G.place(p, u); if (dn) G.toPS(dn, u); p.con = G.minCon(p); p.mor = clamp(p.mor + 12, 0, 100); G.auto(u, true); return { x: `${p.n} turns them down and joins your 53.${gone}`, d: [] }; }
