@@ -170,10 +170,11 @@ const twoOk = g => { const o = g.S[g.pos], d = g.S[opp(g, g.pos)]; return clamp(
 const twoP = (g, d) => d === -1 && g.q >= 4 ? winTwo(g) : (g.q === 2 ? TWO.q2 : g.q === 3 ? TWO.q3 : g.q === 4 ? (g.clk > 420 ? TWO.q4 : TWO.end) : g.q >= 5 ? { '-2': 1, '-1': .19 } : {})[d] || 0;
 function pat(g) {
   const t = g.pos, d = lead(g, t), p2 = twoP(g, d); if (g.q >= 5 && g.otp >= 1 && d > 0) { g.pend = null; return finish(g); }
-  if (isUser(g, 'o') && S.U.role === 'hc' && (p2 >= (g.q === 2 ? .3 : .15) || g.q >= 3 && [-9, -8, -1, 4].includes(d)) && g.ask2 !== g.n) {
-    const win = d === -1 && (g.q >= 5 || g.q === 4 && g.clk <= 300); g.ask2 = g.n; g.dec++; g.wait = { type: 'decision', kind: 'two', title: win ? 'Tie it, or go for the win?' : 'Kick or go for two?', text: `Touchdown! You ${d === 0 ? 'are tied' : d > 0 ? `lead by ${d}` : `trail by ${-d}`} with ${mmss(g.clk)} left in ${g.q >= 5 ? 'overtime' : 'the ' + (g.q === 2 ? 'second' : g.q === 3 ? 'third' : 'fourth')}.${win ? g.q >= 5 ? ' Make it and the game is over.' : g.clk <= 5 ? ' One play decides it.' : ` Make it and you lead by 1. Miss it and you need ${g.clk <= 110 ? 'an onside kick' : 'a stop'}.` : ''}`, opts: [{ k: 'xp', l: win ? 'Kick to tie' : 'Kick it', h: 'About 95% good' }, { k: 'two', l: win ? 'Go for two and the win' : 'Go for two', h: `Staff says ${Math.round(twoOk(g) * 100)}%` }], def: p2 >= .5 ? 'two' : 'xp' }; return g.wait;
+  if (isUser(g, 'o') && S.U.role === 'hc' && (p2 >= (g.q === 2 ? .3 : .01) || g.q >= 3 && [-9, -8, -1, 4].includes(d)) && g.ask2 !== g.n) {   // anything a real coach ever does here is his call, never a silent roll
+    const mg = v => v === 0 ? 'ties it' : v > 0 ? `puts you up ${v}` : `leaves you down ${-v}`;
+    const win = d === -1 && (g.q >= 5 || g.q === 4 && g.clk <= 300); g.ask2 = g.n; g.dec++; g.wait = { type: 'decision', kind: 'two', title: win ? 'Tie it, or go for the win?' : 'Kick or go for two?', text: `Touchdown! You ${d === 0 ? 'are tied' : d > 0 ? `lead by ${d}` : `trail by ${-d}`} with ${mmss(g.clk)} left in ${g.q >= 5 ? 'overtime' : 'the ' + (g.q === 2 ? 'second' : g.q === 3 ? 'third' : 'fourth')}.${win ? g.q >= 5 ? ' Make it and the game is over.' : g.clk <= 5 ? ' One play decides it.' : ` Make it and you lead by 1. Miss it and you need ${g.clk <= 110 ? 'an onside kick' : 'a stop'}.` : ''}`, opts: [{ k: 'xp', l: win ? 'Kick to tie' : 'Kick it', h: `About 95% good, ${mg(d + 1)}` }, { k: 'two', l: win ? 'Go for two and the win' : 'Go for two', h: `Staff says ${Math.round(twoOk(g) * 100)}%, ${mg(d + 2)}` }], def: p2 >= .5 ? 'two' : 'xp' }; return g.wait;
   }
-  return patDo(g, G.r() < p2);
+  return patDo(g, isUser(g, 'o') && S.U.role === 'hc' ? false : G.r() < p2);
 }
 function patDo(g, two) {
   const t = g.pos, o = g.S[t], d = g.S[opp(g, t)]; let e;
@@ -218,7 +219,7 @@ function fourth(g) {
   const st = S.C[S.T[t].hc], ag = t === S.U.team ? 0 : ((st ? st.mgmt : 60) - 65) * .003; g.pgo = 0; let call = coachCall(g, f, pg, ag); const hot = g.pgo >= .2 || call === 'go';
   if (g.q === 2 && g.clk < 12 && f <= 63) call = 'fg'; if (g.q === 4 && g.clk <= 150 && d <= 0 && d >= -2 && f <= 57) call = 'fg'; if (g.q >= 5 && d < 0) call = d >= -3 && f <= 56 ? 'fg' : 'go'; if (g.q >= 5 && d === 0) call = f <= 57 ? 'fg' : g.clk < 100 && g.yl > 35 ? 'go' : call === 'go' && g.yl < 50 ? 'punt' : call;
   const close = d <= 17, real = hot || (g.dist <= 6 && g.yl >= 35) || (late && d < 0) || (f <= 60 && f >= 48);
-  if (isUser(g, 'o') && S.U.role === 'hc' && real && (close || hot) && g.dec < 16 && !(late && d < 0 && call === 'go' && g.clk < 60)) {
+  if (isUser(g, 'o') && S.U.role === 'hc' && real && (close || hot) && (g.dec < 16 || late) && !(late && d < 0 && call === 'go' && g.clk < 60)) {
     g.dec++; const op = [{ k: 'go', l: 'Go for it', h: `Staff says ${Math.round(conv * 100)}% to convert` }]; if (f <= 65) op.push({ k: 'fg', l: `Kick from ${f}`, h: `${last(o.u.k)} is about ${Math.round(pg * 100)}%` }); if (g.yl < 68) op.push({ k: 'punt', l: 'Punt', h: 'Make them drive the field' });
     g.wait = { type: 'decision', kind: 'fourth', title: `Fourth and ${g.yl + g.dist >= 100 ? 'goal' : g.dist} at the ${spot(g)}`, text: `${d === 0 ? 'Tied' : d > 0 ? `Up ${d}` : `Down ${-d}`}, ${mmss(g.clk)} left in the ${['', 'first', 'second', 'third', 'fourth', 'overtime'][Math.min(g.q, 5)]}.`, opts: op, def: call, conv }; return g.wait;
   }
