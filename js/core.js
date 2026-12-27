@@ -260,7 +260,7 @@ G.makeCon = (p, yrs, apy, o = {}) => {
   const y0 = o.y0 || S.year, mn = G.minYrs(p, yrs, y0), ms = sum(mn), total = Math.max(Math.round(apy * yrs), ms), gp = clamp(o.gtd ?? .45, 0, 1), voids = o.voids || 0;
   // no salary can be under the minimum, so a small deal has less room for a bonus
   let bonus = Math.min(total - ms, Math.round(total * clamp(o.bonus ?? gp * .6, 0, .7))); const n = Math.min(5, yrs + voids), pr = Math.round(bonus / n);
-  const w = []; for (let i = 0; i < yrs; i++) w.push(o.shape === 'flat' ? 1 : o.shape === 'front' ? yrs - i * .55 : o.shape === 'back' ? 1 + i * .75 : 1 + i * .22);
+  const w = []; for (let i = 0; i < yrs; i++) w.push(o.shape === 'flat' ? 1 : o.shape === 'front' ? yrs - i * .55 : o.shape === 'back' ? 1 + i * .75 * Math.min(1, 5 / yrs) : 1 + i * .22 * Math.min(1, 5 / yrs));      // a very long deal does not climb without end
   const y = [], sal = mn.slice(), at = new Set(); let left = total - bonus;      // share the salary out by shape, holding any year that would fall under the minimum at it
   for (let k = 0; k <= yrs; k++) { const o2 = w.map((_, i) => i).filter(i => !at.has(i)), t2 = sum(o2, i => w[i]), c2 = left - sum([...at], i => mn[i]), lo = o2.filter(i => c2 * w[i] / t2 < mn[i]); if (lo.length) { lo.forEach(i => at.add(i)); continue; } let r = c2; o2.forEach((i, z) => { sal[i] = z === o2.length - 1 ? r : Math.round(c2 * w[i] / t2); r -= sal[i]; }); break; }
   for (let i = 0; i < yrs; i++) y.push([y0 + i, sal[i], i < n ? pr : 0, 0, 0, 0]);

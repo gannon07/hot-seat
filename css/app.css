@@ -109,3 +109,4 @@ main{padding:0 16px 130px}.g2,.g3{grid-template-columns:minmax(0,1fr)}.scene,dia
 .opt .vst{color:inherit;font-size:calc(12px*var(--fs));margin:5px 0;display:table}.them{border-left:4px solid var(--ink)}
 .stk{margin-top:10px}.stk ul{margin:4px 0 0;padding-left:20px}.stk li{padding:2px 0;line-height:1.4}.stk p{margin-top:2px}.stt{padding:12px 0;border-bottom:1px solid var(--line)}.stt:last-child{border-bottom:0}
 .scl{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.scl .x{flex:1;min-width:0}.scl .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:calc(14px*var(--fs))}.scl:last-child{border-bottom:0}.scl+h4,.qtb+h4{margin-top:16px}
+.ngcol.lg{grid-auto-columns:minmax(40px,1fr);overflow-x:auto;padding-bottom:6px}.ngp:has(button:nth-child(8)){grid-auto-flow:row;grid-template-columns:repeat(5,1fr)}
