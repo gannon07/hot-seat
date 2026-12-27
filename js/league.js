@@ -39,9 +39,9 @@ const POT = [[atT(2, 16, 30), atT(2, 20, 10), atT(3, 13, 0), atT(3, 16, 30), atT
 G.kicks = w => {
   const l = S.sched.filter(x => x.w === w), set = (x, t) => { x.k = [x.s, t]; }, real = S.year === START && DATA.league.kick || {}, bad = x => !x.k || x.k[0] !== x.s, id = x => hsh(x.a + x.h + S.year), fresh = l.filter(x => !x.s).every(bad);
   const grp = (s, ts) => { const q = l.filter(x => x.s === s); if (q.some(bad)) q.sort((a, b) => WESTT.includes(a.h) - WESTT.includes(b.h) || id(a) - id(b)).map((x, i, z) => z.length === 3 && SHARE[z[1].h] === z[2].h ? z[[1, 0, 2][i]] : x).forEach((x, i) => set(x, ts[Math.min(i, ts.length - 1)])); };
-  if (S.year === START) for (const x of l) { const t = real[`${w}|${x.a}|${x.h}`], day = { SAT: 2, '': 3, INT: 0 }[x.s]; if (t && bad(x) && day !== undefined && (x.s === 'INT' || Math.floor(t / 1440) === day)) set(x, t); }
+  if (S.year === START) for (const x of l) { const t = real[`${w}|${x.a}|${x.h}`], day = { XM: 1, SAT: 2, '': 3, INT: 0 }[x.s]; if (t && (bad(x) || x.k[1] !== t) && day !== undefined && (x.s === 'INT' || Math.floor(t / 1440) === day)) set(x, t); }
   const xd = Math.round((Date.UTC(S.year, 11, 25) - G.thu(S.year, w)) / 864e5); grp('XM', [atT(xd, 13, 0), atT(xd, 16, 30), atT(xd, 20, 15)]); grp('SAT', w === 18 ? [atT(2, 13, 0), atT(2, 16, 30), atT(2, 20, 0)] : [atT(2, 16, 30), atT(2, 20, 0)]);
-  for (const x of l) if (x.s && bad(x)) set(x, x.s === 'INT' ? x.c === 'Melbourne' ? atT(0, 20, 30) : /Rio|Sao/.test(x.c) ? atT(3, 16, 25) : x.c === 'Mexico' ? l.some(z => z.s === 'SNF') ? atT(3, 16, 25) : atT(3, 20, 20) : atT(3, 9, 30) : x.s === 'TG' ? x.h === 'DET' ? atT(0, 13, 0) : x.h === 'DAL' ? atT(0, 16, 30) : atT(0, 20, 20) : { KO: atT(S.year === 2026 ? -1 : 0, 20, 20), TNF: atT(0, 20, 15), TE: atT(-1, 20, 15), BF: atT(1, 15, 0), SNF: atT(3, 20, 20), MNF: atT(4, 20, 15) }[x.s]);
+  for (const x of l) if (x.s && bad(x)) set(x, x.s === 'INT' ? x.c === 'Melbourne' ? atT(0, 20, 35) : /Rio|Sao/.test(x.c) ? atT(3, 16, 25) : x.c === 'Mexico' ? l.some(z => z.s === 'SNF') ? atT(3, 16, 25) : atT(3, 20, 20) : atT(3, 9, 30) : x.s === 'TG' ? x.h === 'DET' ? atT(0, 13, 0) : x.h === 'DAL' ? atT(0, 16, 30) : atT(0, 20, 20) : { KO: atT(S.year === 2026 ? -1 : 0, 20, 20), TNF: atT(0, 20, 15), TE: atT(-1, 20, 15), BF: atT(1, 15, 0), SNF: atT(3, 20, 20), MNF: atT(4, 20, 15) }[x.s]);
   const sun = l.filter(x => !x.s), nw = sun.filter(bad); if (!nw.length) return;
   if (S.year === START && w < 18) { for (const x of nw) set(x, WESTT.includes(x.h) ? atT(3, 16, 5) : atT(3, 13, 0)); return; }
   if (!fresh) { for (const x of nw) set(x, WESTT.includes(x.h) ? atT(3, 16, 25) : atT(3, 13, 0)); return; }       // a game that lost its night slot
@@ -52,7 +52,7 @@ G.kicks = w => {
 };
 G.kick = x => {
   if (x.w === undefined) { if (!x.k) S.pg.slice().sort((a, b) => hsh(a.a + a.h) - hsh(b.a + b.h)).forEach((z, i) => { z.k = ['', POT[S.pr][Math.min(i, POT[S.pr].length - 1)]]; }); return x.k ? x.k[1] : null; }
-  if (x.w === 18 && !x.s && S.week < 18) return null; if (!x.k || x.k[0] !== x.s) G.kicks(x.w); return x.k[1];
+  if (x.w === 18 && !x.s && S.week < 18) return null; if (!x.k || x.k[0] !== x.s || x.s === 'XM' && S.year === START && !x.k[2]) { G.kicks(x.w); if (x.s === 'XM') x.k[2] = 1; } return x.k[1];
 };
 G.kickT = (x, day) => { const k = G.kick(x); if (k === null) return ''; const d = Math.floor(k / 1440), m = k - d * 1440, h = Math.floor(m / 60); return `${day ? ['Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'][(d + 14) % 7] + ' ' : ''}${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 G.calendar = ms => {
