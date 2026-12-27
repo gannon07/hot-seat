@@ -158,26 +158,38 @@ G.els = t => {                                                   // who comes up
 G.qb3 = (t, ok = G.act(t).filter(G.fit4)) => { const d = (S.T[t].dep || {}).QB || [], ix = p => { const k = d.indexOf(p.i); return k < 0 ? 99 : k; }, l = ok.filter(p => p.pos === 'QB' && !p.ps).sort((a, b) => ix(a) - ix(b) || b.ovr - a.ovr); return l.length > 2 ? l[2].i : 0; };
 // Only one can be named, and only when exactly two others dress. If more than one sits, it is the highest on the depth chart.
 G.emQB = (t, out, el = G.els(t)) => { const d = (S.T[t].dep || {}).QB || [], ix = p => { const k = d.indexOf(p.i); return k < 0 ? 99 : k; }, ok = G.act(t).filter(p => p.pos === 'QB' && !p.ps && G.fit4(p)), up = ok.filter(p => !out.includes(p.i)).length + el.filter(i => S.P[i].pos === 'QB' && !out.includes(i)).length; const s = ok.filter(p => out.includes(p.i)).sort((a, b) => ix(a) - ix(b) || b.ovr - a.ovr); return up === 2 && s.length ? s[0].i : 0; };
-G.sits = (t, el = G.els(t), picks = G.picksGd(t) ? G.gdy().out : []) => {   // who does not dress: hurt players, his picks, then the staff fills the rest
+// Resting starters once nothing is at stake. Only 47 or 48 dress, so a starter can rest only where enough other healthy players are left to fill the lineup.
+// From snap counts, 2021 to 2025: about three teams a year do it, always with a locked seed. They hold out 11 to 18 regulars, the quarterback every time, and the other positions a bit less often.
+const RNEED = { QB: 1, RB: 2, WR: 4, TE: 2, OT: 2, OG: 2, C: 1, EDGE: 3, DT: 3, LB: 3, CB: 3, S: 2 };
+G.restCap = (t, pos, el) => Math.max(0, G.healthy(t, pos, el) - (RNEED[pos] || 99));
+G.restPick = (t, el = G.els(t), pr = 1) => { const o = []; for (const pos in RNEED) { const l = (S.T[t].dep[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.ir && G.fit4(p)).slice(0, Math.min(STARTERS[pos], G.restCap(t, pos, el))); for (const p of l) if (pr === 1 || pos === 'QB' || (p.i * 37 + S.year * 11) % 100 < pr * 100) o.push(p.i); } return o; };
+G.restAI = t => { const L = S.phase === 'week' && S.week === 18 ? G.locks()[t] : 0; return L > 0 && (S.T[t].city.length * 13 + S.T[t].nick.charCodeAt(0) * 7 + S.year * 17) % 100 < 85; };
+G.rests = (t, el = G.els(t)) => {                                // who is healthy but held out this week
+  if (S.phase !== 'week') return []; if (!G.picksGd(t) || S.auto) return G.restAI(t) ? G.restPick(t, el, .82) : [];
+  const n = {}; return (G.gdy().rest || []).filter(i => { const p = S.P[i]; if (!p || p.t !== t || p.ps || p.ir || !G.fit4(p) || !RNEED[p.pos]) return false; n[p.pos] = (n[p.pos] || 0) + 1; return n[p.pos] <= G.restCap(t, p.pos, el); });
+};
+G.sits = (t, el = G.els(t), picks = G.picksGd(t) ? G.gdy().out : [], rest = G.rests(t, el)) => {   // who does not dress: hurt players, his picks, then the staff fills the rest
   const all = G.act(t).concat(el.map(i => S.P[i])), hurt = all.filter(p => !G.fit4(p)), ok = all.filter(G.fit4), ol = () => ok.filter(p => isOL(p) && !out.includes(p.i)).length, out = []; const need = () => Math.max(0, ok.length - (ol() >= 8 ? 48 : 47));
   for (const i of picks) { const p = S.P[i]; if (out.length < need() && p && ok.includes(p) && !out.includes(i)) out.push(i); } const mine = out.length;
   const d = S.T[t].dep || {}, rk = p => { const k = (d[p.pos] || []).filter(i => { const q = S.P[i]; return q && ok.includes(q) && !out.includes(i); }).indexOf(p.i); return k < 0 ? 9 : k; };
-  const qd = d.QB || [], qx = p => { const k = qd.indexOf(p.i); return k < 0 ? 99 : k; }; while (need() > out.length) { const q = ok.filter(p => p.pos === 'QB' && !p.ps && !out.includes(p.i)).sort((a, b) => qx(a) - qx(b) || b.ovr - a.ovr); if (q.length < 3) break; out.push(q[q.length - 1].i); }      // two quarterbacks dress
+  const qd = d.QB || [], qx = p => { const k = qd.indexOf(p.i); return k < 0 ? 99 : k; }; while (need() > out.length) { const q = ok.filter(p => p.pos === 'QB' && !p.ps && !out.includes(p.i)).sort((a, b) => qx(a) - qx(b) || b.ovr - a.ovr); if (q.length < 3) break; out.push((q.find(p => rest.includes(p.i)) || q[q.length - 1]).i); }      // two quarterbacks dress
+  for (const p of rest.map(i => S.P[i]).sort((a, b) => b.ovr - a.ovr)) if (out.length < need() && p.pos !== 'QB' && !out.includes(p.i) && !(isOL(p) && ol() <= 8)) out.push(p.i);     // resting players do not need a uniform
   while (out.length < need()) { const n = ol(); const c = ok.filter(p => !out.includes(p.i) && !el.includes(p.i) && rk(p) >= STARTERS[p.pos] && !(isOL(p) && n <= 8)).map(p => [p, (rk(p) + 1 - DRESS[p.pos]) * 6 - p.ovr * .15])
       .sort((x, y) => y[1] - x[1])[0]; if (!c) break; out.push(c[0].i); }
   return { hurt: hurt.map(p => p.i), out, up: el.length, ok: ok.length, mine, max: ol() >= 8 ? 48 : 47 };
 };
 G.shorts = t => { const el = G.els(t); return POS.filter(pos => G.healthy(t, pos, el) < STARTERS[pos]); };       // positions without enough healthy starters
-G.dayList = t => { const el = G.els(t), s = G.sits(t, el); return { el, off: s.out.concat(s.hurt), em: G.emQB(t, s.out, el) }; };
+G.dayList = t => { const el = G.els(t), rest = G.rests(t, el), s = G.sits(t, el, undefined, rest); return { el, rest, off: s.out.concat(s.hurt), em: G.emQB(t, s.out, el) }; };
+const rs0 = (gd, q) => gd && gd.rest && gd.rest.length ? RNEED[q] || 1 : STARTERS[q];
 // healthy lineup for a position; pulls emergency players from neighbours when thin
 G.line = (t, pos, n) => {
-  const d = S.T[t].dep || {}; let l = (d[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.inj && !p.hold); const gd = G._gd, sit = p => !!gd && gd.off.includes(p.i);
-  if (gd) { const a = l.filter(p => !sit(p)); l = a.length || pos !== 'QB' || gd.el.some(i => S.P[i].pos === 'QB' && !S.P[i].inj && !sit(S.P[i])) ? a : l.filter(p => gd.em === undefined || p.i === gd.em); }        // the one emergency quarterback may come in when nobody else is left
+  const d = S.T[t].dep || {}; let l = (d[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.inj && !p.hold); const gd = G._gd, sit = p => !!gd && gd.off.includes(p.i), rs = p => !!gd && !!gd.rest && gd.rest.includes(p.i); let hold = [];
+  if (gd) { const a0 = l.filter(p => !sit(p)), a1 = a0.filter(p => !rs(p)), a = pos === 'QB' && !a1.length ? a0 : a1; hold = a0.filter(p => !a.includes(p)); l = a.length || pos !== 'QB' || gd.el.some(i => S.P[i].pos === 'QB' && !S.P[i].inj && !sit(S.P[i])) ? a : l.filter(p => gd.em === undefined || p.i === gd.em); }        // the one emergency quarterback may come in when nobody else is left
   const el = gd ? gd.el : G.picksGd(t) && !S.auto && ['week', 'playoffs'].includes(S.phase) ? G.els(t) : null;
   if (el) { for (const i of el) { const p = S.P[i]; if (p.pos !== pos || p.inj || sit(p)) continue; const k = l.findIndex(q => q.ovr < p.ovr); k < 0 ? l.push(p) : l.splice(k, 0, p); } }     // an elevated player slots in ahead of anyone he is better than
   else if (l.length < n) l = l.concat(G.pss(t).filter(p => p.pos === pos && G.elOk(p)).sort((a, b) => b.ovr - a.ovr));
-  l = l.slice(0, n);
-  for (const q of SUBS[pos]) { if (l.length >= n) break; const x = (d[q] || []).map(i => S.P[i]).filter(p => p && !p.inj && !p.hold && !sit(p) && !l.includes(p)).slice(STARTERS[q]); for (const p of x) if (l.length < n) l.push(p); }
+  l = l.slice(0, n); if (l.length < n) l.push(...hold.slice(0, n - l.length));          // too many hurt: a resting starter has to go in
+  for (const q of SUBS[pos]) { if (l.length >= n) break; const x = (d[q] || []).map(i => S.P[i]).filter(p => p && !p.inj && !p.hold && !sit(p) && !rs(p) && !l.includes(p)).slice(rs0(gd, q)); for (const p of x) if (l.length < n) l.push(p); }
   while (l.length < n) l.push(G.ghost(pos));
   return l;
 };

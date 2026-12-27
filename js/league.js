@@ -173,13 +173,21 @@ G.clConf = (c, fx = []) => {
   }
   return o;
 };
+// final week: the order of a conference for every way the games left can fall
+G.finW = (c, left) => { const gl = left.filter(g => S.T[g.a].conf === c || S.T[g.h].conf === c), l = []; for (let m = 0; m < 1 << gl.length; m++) { const amb = []; l.push([G.confRank(c, G.tbl(gl.map((g, i) => [g, m >> i & 1])), amb), amb]); } return { gl, l }; };
+// who has nothing left to play for, worked out once before the week's games: { team: its seed when nothing can change it, or -1 when it is out }
+G.locks = () => {
+  const k = S.year * 100 + S.week; if (S.lk && S.lk.k === k) return S.lk.l; const l = {}, cl = S.phase === 'week' && S.week >= 10 ? G.clinch() : {}; for (const t in cl) { if (cl[t] === 'e') l[t] = -1; else if (cl[t] === 'z') l[t] = 1; }
+  if (S.phase === 'week' && S.week === 18) { const left = S.sched.filter(g => !g.done); for (const c of ['AFC', 'NFC']) { const lo = {}, hi = {}; for (const [r, amb] of G.finW(c, left).l) { const pos = {}; r.forEach((t, i) => { pos[t] = i; }); r.forEach((t, i) => { let a = i, b = i; for (const g of amb) if (g.includes(t)) for (const x of g) { a = Math.min(a, pos[x]); b = Math.max(b, pos[x]); } lo[t] = Math.min(lo[t] ?? 99, a); hi[t] = Math.max(hi[t] ?? -1, b); }); } for (const t in lo) if (!l[t] && lo[t] === hi[t] && hi[t] < 7) l[t] = lo[t] + 1; } }
+  S.lk = { k, l }; return l;
+};
 // What team t can settle this week. For each thing at stake (z, y, x or e) the shortest ways it happens for certain: { me: 1 win, 0 loss, null either way, l: [[game, 1 if the road team wins]] }
 G.stakes = t => {
   if (S.phase !== 'week' || S.week < 10) return []; const c = S.T[t].conf, left = S.sched.filter(g => !g.done), key = [S.year, S.week, left.length, t].join('|'); G._sk = G._sk && G._sk.s === S.sched && G._sk.n === left.length ? G._sk : { s: S.sched, n: left.length }; if (G._sk[key]) return G._sk[key];
   const R = { '': 0, e: 0, x: 1, y: 2, z: 3 }, cur = G.clinch()[t], out = [], mine = left.find(g => g.w === S.week && (g.a === t || g.h === t)), inC = b => S.T[b].conf === c, wk = left.filter(g => g.w === S.week && g !== mine && (inC(g.a) || inC(g.h))), last = left.every(g => g.w === S.week); if (cur === 'e' || cur === 'z') return G._sk[key] = out;
   const my = v => mine ? [[mine, (mine.a === t ? 1 : 0) === v ? 1 : 0]] : [], goals = ['z', 'y', 'x'].filter(k => R[k] > R[cur]).concat(cur ? [] : ['e']), hit = (k, s) => k === 'e' ? s === 'e' : R[s] >= R[k];
   let all = null; if (last) {                                     // final week: every way the games can fall, once
-    const mk = 'm' + c; if (!G._sk[mk]) { const gl = left.filter(g => inC(g.a) || inC(g.h)), l = []; for (let m = 0; m < 1 << gl.length; m++) { const amb = []; l.push([G.confRank(c, G.tbl(gl.map((g, i) => [g, m >> i & 1])), amb), amb]); } G._sk[mk] = { gl, l }; }
+    const mk = 'm' + c; if (!G._sk[mk]) G._sk[mk] = G.finW(c, left);
     all = { gl: G._sk[mk].gl, r: [] }; for (const [l, amb] of G._sk[mk].l) { const i = l.indexOf(t); let a = i, b = i; for (const g of amb) if (g.includes(t)) { const p = g.map(x => l.indexOf(x)); a = Math.min(a, ...p); b = Math.max(b, ...p); } all.r.push(a >= 7 ? 'e' : b === 0 ? 'z' : b <= 3 ? 'y' : b <= 6 ? 'x' : ''); }
   }
   const B = G.tbl(), cnt = b => left.filter(g => g.a === b || g.h === b).length, w = B[t].w, n = cnt(t), memo = {};
