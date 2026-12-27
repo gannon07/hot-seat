@@ -113,7 +113,7 @@ G.PO = ['Missed the playoffs', 'Lost in the wild card round', 'Lost in the divis
 
 // ---------- end of season ----------
 G.endSeason = () => {
-  G.wvClear(); G.irReset(); S.phase = 'end'; S.inbox = []; const aw = G.awards(); const U = S.U; S.awards = aw; S.order = Object.keys(S.T).sort((a, b) => S.T[a].po - S.T[b].po || G.cmp(b, a)); if (U.team) G.gradeYear(aw); G.carousel1(); G.closeStats(); S.hist.push({ y: S.year, champ: S.champs[S.champs.length - 1], aw: aw.aw, ap: aw.ap, lead: aw.lead, best: Object.keys(S.T).sort(G.cmp).slice(0, 1).map(t => [t, S.T[t].w, S.T[t].l]) });
+  G.wvClear(); G.irReset(); S.phase = 'end'; S.inbox = []; const aw = G.awards(); const U = S.U; S.awards = aw; S.order = Object.keys(S.T).sort((a, b) => S.T[a].po - S.T[b].po || G.cmp(b, a)); if (U.team) G.gradeYear(aw); G.carousel1(); G.coachIn(); G.closeStats(); S.hist.push({ y: S.year, champ: S.champs[S.champs.length - 1], aw: aw.aw, ap: aw.ap, lead: aw.lead, best: Object.keys(S.T).sort(G.cmp).slice(0, 1).map(t => [t, S.T[t].w, S.T[t].l]) });
   if (U.team) { const f = G.jobCheck(); if (f) G.fired('end'); else { S.inbox = G.rollEvents(1, 'end'); } } G.retirements(); if (S.year - START + 1 >= SEASONS) { S.phase = 'legacy'; S.last = 1; } return S.phase;
 };
 G.letter = v => v >= 96 ? 'A+' : v >= 90 ? 'A' : v >= 86 ? 'A-' : v >= 81 ? 'B+' : v >= 75 ? 'B' : v >= 70 ? 'B-' : v >= 64 ? 'C+' : v >= 57 ? 'C' : v >= 51 ? 'C-' : v >= 44 ? 'D+' : v >= 36 ? 'D' : 'F';
@@ -155,7 +155,7 @@ G.interview = (t, role) => {                                     // three questi
 G.hireRoll = (j, pts) => G.r() < clamp(j.ch + pts * .065, .02, .96);
 
 // ---------- offseason stages ----------
-G.toStaff = () => { S.phase = 'staff'; if (G.ut()) S.inbox = G.rollEvents(1, 'staff'); };
+G.toStaff = () => { G.coachIn(); S.phase = 'staff'; if (G.ut()) S.inbox = G.rollEvents(1, 'staff'); };
 G.toResign = () => { G.carousel2(); const t = G.ut(); if (t) for (const r of ['oc', 'dc']) if (!S.T[t][r] && S.U.role !== r && S.U.role !== 'hc') { const c = G.pool(r)[0] || G.mkCoach(r); G.hire(c, t, r); } S.phase = 'resign'; for (const x in S.T) S.T[x].dir = G.direction(x); for (const p of G.all()) p.neg = 0; if (t) S.inbox = G.rollEvents(1, 'resign'); if (G.gm()) { S.offers = []; for (let i = 0; i < 2; i++) { const o = G.aiOffers(); if (o) S.offers.push(o); } G.blkCalls(); } };
 G.toFA = () => {
   const u = G.ut(); for (const t in S.T) if (G.ai(t)) { G.aiResign(t); } G.rollYear(); S.phase = 'fa'; for (const t in S.T) if (G.ai(t)) G.capFix(t, S.year, G.r() < .5 ? 12000 : 4000); G.aiTrades(5); G.faStart(); G.powerUpdate(); if (u) S.inbox = G.rollEvents(1, 'fa'); G.resetSeason();
