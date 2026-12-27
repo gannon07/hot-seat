@@ -308,8 +308,25 @@ G.aiTrades = n => {
     for (const p of c) { const cost = Math.max(G.pv(p, p.t) * G.core(p, p.t), G.mktV(p, p.t) * .8) * 1.06 + sum(G.deadTr(p, G.capY())) / G.cap(G.capY()) * 500, w = G.pv(p, b); if (w < cost * 1.02) continue; const pk = G.picksOf(b).filter(k => { const v = G.pickV(k, S.T[p.t].dir); return v >= cost && G.pickV(k, S.T[b].dir) <= w * 1.05; }).sort((x, y) => G.pickV(x) * (1 + (x.y - G.draftY()) * .45) - G.pickV(y) * (1 + (y.y - G.draftY()) * .45))[0]; if (!pk) continue; const j = G.judge(p.t, [pk.id], [p.i]), j2 = G.judge(b, [p.i], [pk.id]); if (j.gap <= 15 && j2.room > -G.flex(b) * .75) { G.trade(b, p.t, [pk.id], [p.i], 1); done++; break; } }
   }
 };
+// A team that is not chasing a title calls a user who is: a player who would start for you, for your draft picks only. They ask for the least that gets it done.
+G.sellCall = u => {
+  const y = G.capY(), bk = G.tblock().map(e => e.i), sp = Math.max(0, G.space(u, y)) + G.flex(u) * .5, mine = G.picksOf(u), had = (S.offers || []).filter(G.offLive).flatMap(o => o.gives), c = [];
+  for (const t in S.T) { if (t === u) continue; const d = S.T[t].dir = S.T[t].dir || G.direction(t); if (d === 'contend') continue; for (const p of G.act(t)) { const on = bk.includes(p.i); if (p.ovr < 72 || p.inj > 2 || p.ir || p.pos === 'K' || p.pos === 'P' || had.includes(p.i) || d === 'push' && !on || !on && !p.req && G.age(p) < 26 || p.pos === 'QB' && p.ovr >= 80 && !on && !p.req || !G.ntcOk(p, u) || G.noBack(p, u) || G.inCost(p, y) > sp) continue; const f = G.tfit(p, u); if (f.k !== 'start' || f.up < 2) continue; c.push({ p, t, w: Math.min(f.up, 12) * (on ? 4 : 1) * (p.req ? 2 : 1) * (G.expiring(p) ? 1.6 : 1) * (d === 'tank' ? 1.5 : d === 'rebuild' ? 1.3 : d === 'middle' ? .7 : .5) }); } }
+  for (let n = 0; n < 14 && c.length; n++) {
+    const x = G.wpick(c, z => z.w); c.splice(c.indexOf(x), 1); const top = G.pv(x.p, u) * 1.15; let best = null; if (top < 4) continue;
+    const go = l => { const v = sum(l, k => G.pickV(k)), r = sum(l, k => G.pickV(k) * (1 + (k.y - G.draftY()) * .3)) * (1 + (l.length - 1) * .06); if (v <= top && (!best || r < best.r) && G.judge(x.t, l.map(k => k.id), [x.p.i]).ok) best = { v, r, l }; };
+    for (const k of mine) go([k]); for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) go([mine[i], mine[j]]);
+    if (best) return { t: x.t, gives: [x.p.i], wants: best.l.map(k => k.id), v: best.v, y: S.year };
+  }
+  return null;
+};
+// the same call again: the same player coming to you, or the same player of yours
+G.offSame = (a, b) => typeof a.wants[0] === 'string' ? a.gives[0] === b.gives[0] : a.wants[0] === b.wants[0];
 G.aiOffers = () => {                                             // incoming calls to a user GM
-  const u = G.ut(); if (!G.gm() || !G.canTrade()) return null; const mine = G.ros(u).filter(p => !p.block && p.ovr >= 73 && !p.inj && !p.ir && !(p.pos === 'QB' && p.ovr > 82) && G.pv(p) > 15); if (!mine.length) return null; const p = G.wpick(mine, x => (G.expiring(x) ? 2 : 1) * (x.req ? 5 : 1) * (S.T[u].dir === 'tank' || S.T[u].dir === 'rebuild' ? (G.age(x) > 27 ? 3 : 1) : 1)); const l = G.shop([p.i], u); return l.length ? { ...G.pick(l.slice(0, 3)), y: S.year } : null;
+  const u = G.ut(); if (!G.gm() || !G.canTrade()) return null; const ud = S.T[u].dir || G.direction(u), win = ud === 'contend' || ud === 'push';
+  if (win && G.r() < (ud === 'contend' ? .88 : .65)) { const o = G.sellCall(u); if (o) return o; }
+  const mine = G.ros(u).filter(p => !p.block && p.ovr >= 73 && !p.inj && !p.ir && !(p.pos === 'QB' && p.ovr > 82) && G.pv(p) > 15); if (!mine.length) return null; const p = G.wpick(mine, x => (G.expiring(x) ? 2 : 1) * (x.req ? 5 : 1) * (S.T[u].dir === 'tank' || S.T[u].dir === 'rebuild' ? (G.age(x) > 27 ? 3 : 1) : 1)); let l = G.shop([p.i], u); if (win) l = l.filter(o => o.gives.some(a => typeof a !== 'string' && G.tfit(S.P[a], u, [p.i]).k === 'start'));      // nobody offers a contender picks alone for a player it needs
+  return l.length ? { ...G.pick(l.slice(0, 3)), y: S.year } : null;
 };
 
 // The user's own trade block. Listed players draw calls every week, from up to three teams at a time, busiest near the deadline.
