@@ -92,8 +92,18 @@ const KRET = [[0, 6], [.01, 13], [.05, 21], [.1, 23], [.25, 26], [.5, 29], [.75,
 const retYds = Q => { const x = G.r(); if (x >= Q[Q.length - 1][0]) return 100; const k = Q.findIndex(q => q[0] > x), [a, b] = Q[k - 1], [c, d] = Q[k]; return Math.round(b + (d - b) * (x - a) / (c - a)); };
 // The longer the return, the more often a flag brings it back.
 const kFlag = y => y < 25 ? .055 : y < 30 ? .08 : y < 35 ? .115 : y < 40 ? .155 : y < 50 ? .2 : .26, pFlag = y => y < 15 ? .095 : y < 30 ? .13 : .19;
-// one returner a team each game, a fast back or receiver who is not the first choice there
-const retMan = (g, t) => { g.rm = g.rm || {}; const u = g.S[t].u, l = [...u.wrs.slice(1), ...u.rbs.slice(1)], ok = l.filter(p => !p.ghost && !p.inj), c = ok.find(p => p.i === g.rm[t]); if (c) return c; const w = G.wpick(ok.length ? ok : u.wrs, p => Math.max(1, p.sk[0] - 60) ** 2); g.rm[t] = w.i; return w; };
+// Who returns kicks and punts, by spot on the depth chart (share of real returns, 2023 to 2025): mostly the last receivers and backup running backs, now and then a corner, almost never a starter. The last number covers everyone deeper.
+const RETW = { k: { WR: [.007, .04, .045, .055, .37], RB: [.03, .105, .28], CB: [.008, .005, .005, .046] }, p: { WR: [.036, .074, .077, .148, .54], RB: [.004, .004, .036], CB: [.005, .005, .007, .065] } };
+const retPool = (t, k, off = []) => Object.entries(RETW[k]).flatMap(([pos, w]) => {
+  const l = (S.T[t].dep[pos] || []).map(i => S.P[i]).filter(p => p && p.t === t && !p.ps && !p.ir && !p.inj && !p.hold && !off.includes(p.i)), top = Math.min(w.length - 1, l.length > STARTERS[pos] ? l.length - 1 : l.length), sp = p => Math.max(4, p.sk[pos === 'CB' ? 2 : 0] - 65) ** 2, deep = l.slice(top), tot = sum(deep, sp), rest = sum(w.slice(top), x => x);
+  return l.map((p, i) => [p, i < top ? w[i] : rest * sp(p) / tot]);          // the faster of the backups gets it
+});
+// a team keeps the same main returner through the season, with others mixed in, more so on kickoffs
+const retMan = (g, t, k = 'k') => {
+  const T = S.T[t], off = g.gd[t].off.concat(g.gd[t].rest || []), l = retPool(t, k, off), rt = T.rtn = T.rtn && T.rtn.y === S.year ? T.rtn : { y: S.year, ...(S.year === START ? (DATA.league.ret || {})[t] : {}) }; if (!l.length) return g.S[t].u.wrs[2] || g.S[t].u.wrs[0]; const pk = x => G.wpick(x, a => a[1])[0];
+  if (!rt[k] || !S.P[rt[k]] || S.P[rt[k]].t !== t || S.P[rt[k]].ps) rt[k] = pk(l).i; const m = l.find(a => a[0].i === rt[k]); g.rm = g.rm || {}; const gk = t + k, a = l.find(x => x[0].i === g.rm[gk]) || (m && l.length > 1 ? [pk(l.filter(x => x !== m))] : [pk(l)]); g.rm[gk] = a[0].i;
+  return m && G.r() < (k === 'k' ? .62 : .88) ? m[0] : a[0];
+};
 const retPen = (g, t, punt) => { const x = G.r(), n = x < (punt ? .6 : .8) ? 'Holding' : x < (punt ? .9 : .95) ? 'Illegal block above the waist' : 'Illegal blindside block', y = n.startsWith('Illegal blind') ? 15 : 10; return { n, y, on: at => { const v = Math.max(1, Math.min(y, Math.floor(at / 2))); g.ts[t].pen++; g.ts[t].peny += v; return at - v; } }; };
 function kickoff(g, from) {
   const rt = opp(g, from), nick = S.T[rt].nick; g.pend = null; const x = G.r();
@@ -238,7 +248,7 @@ function fourthDo(g, call) {
 // Punts by field position, from NFL play-by-play 2023 to 2026: [own yard line up to, gross when it stays in play, spread, touchback, fair catch, returned]. The rest are downed or go out of bounds.
 const PUNT = [[20, 50.4, 8, 0, .19, .66], [30, 50, 8, .02, .21, .65], [40, 48.4, 8, .07, .25, .54], [45, 44.1, 7, .14, .36, .33], [50, 41, 6.5, .16, .43, .22], [55, 36.8, 6, .16, .45, .13], [99, 32.7, 6, .21, .36, .08]];
 function punt(g) {
-  const t = g.pos, o = g.S[t], op = opp(g, t), from = spot(g), D = 100 - g.yl, z = PUNT.find(x => g.yl <= x[0]), sk = o.u.pn - 76, pu = o.u.pu, rt = retMan(g, op), nick = S.T[op].nick; sa(pu, 'pn');
+  const t = g.pos, o = g.S[t], op = opp(g, t), from = spot(g), D = 100 - g.yl, z = PUNT.find(x => g.yl <= x[0]), sk = o.u.pn - 76, pu = o.u.pu, rt = retMan(g, op, 'p'), nick = S.T[op].nick; sa(pu, 'pn');
   const end = (yl, team = op) => { newDrive(g, team, clamp(yl, 1, 99)); return spot(g); }, done = () => { endDrive(g, 'Punt'); return otCheck(g); };
   if (G.r() < .004) { runoff(g, 6); if (done()) return finish(g); const at = end(100 - g.yl + G.ri(5, 14)); return say(g, `Blocked! ${nick} get to ${last(pu)}'s punt and take over at the ${at}.`, { kind: 'punt', big: 'int', t: op }); }
   if (G.r() < clamp(z[3] * (1 - sk * .025), 0, .5)) { runoff(g, 7); sa(pu, 'pyd', D); if (done()) return finish(g); end(20); return say(g, `${last(pu)} punts from the ${from} into the end zone. Touchback.`, { kind: 'punt' }); }
