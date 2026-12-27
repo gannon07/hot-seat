@@ -123,7 +123,7 @@
       choices: [
         ch('Push the rehab',
           o(c => ti(c, 'Ironman', 5, 2.5), "He clears every test the staff can invent and is moving at full speed two days early. He will hit the ground running when he is activated.", { p: { trust: 3, morale: 4, form: 2, formW: 4 }, flag: 'rehab_pushed', next: { id: 'fb_injury_return_pushed', in: 3 } }),
-          o(2, "It swells up overnight. The trainer does not mention what he told you on Monday, which is worse than if he had.", { p: { morale: -4, inj: 2 }, staff: -3 })),
+          o(2, "It swells up overnight. The trainer does not mention what he told you on Monday, which is worse than if he had.", { p: { morale: -4, inj: 2, ij: 'sprained knee', same: 1 }, staff: -3 })),
         ch('Follow the plan',
           o(3, "He hates it and does it. The pool gets a lot of angry laps.", { p: { morale: -2, trust: -1 }, staff: 2 }),
           o(c => ti(c, 'Film junkie', 4, 1), "With the extra time he sits in on game planning and starts coaching the man filling in for him.", { p: { trust: 2 }, prepO: 1, prepD: 1, culture: 1 })),
@@ -141,7 +141,7 @@
           o(3, "Thirty-five snaps, no arguments. He will be furious in third quarters and fresh in December.", { p: { trust: -2, form: 1, formW: 4 }, staff: 2, clr: 'rehab_pushed' })),
         ch('Turn him loose',
           o(c => ti(c, 'Ironman', 4, 2), "He goes full speed all week and looks like the best version of himself. The trainer keeps the sheet in case you want it later.", { p: { form: 3, formW: 3, trust: 3 }, staff: -1, clr: 'rehab_pushed' }),
-          o(2, "He lasts two and a half practices before the same spot tightens up. The rushed month costs you most of another one.", { p: { inj: 3, morale: -4 }, staff: -3, fans: -1, clr: 'rehab_pushed' }))
+          o(2, "He lasts two and a half practices before the same spot tightens up. The rushed month costs you most of another one.", { p: { inj: 3, ij: 'hamstring strain', same: 1, morale: -4 }, staff: -3, fans: -1, clr: 'rehab_pushed' }))
       ]
     },
     {
@@ -605,7 +605,7 @@
       choices: [
         ch('Ride him while it works',
           o(3, "He gets as many touches as the call sheet will hold and the offense hums. His Tuesday walk gets a little slower each week.", { p: { form: 2, formW: 3, morale: 4 }, prepO: 2, fatigue: 1, injRisk: 0.15 }),
-          o(c => (c.p.age >= 28 ? 2.5 : 1), "The burst goes first, then the ankle. You had the chart.", { p: { inj: 3, morale: -2 }, fans: -1 })),
+          o(c => (c.p.age >= 28 ? 2.5 : 1), "The burst goes first, then the ankle. You had the chart.", { p: { inj: 3, ij: 'high ankle sprain', morale: -2 }, fans: -1 })),
         ch('Cap him at fifteen',
           o(c => ti(c, 'Wants the ball', 1, 3), "He is fresh when it counts, and he figures that out before you have to explain it.", { p: { form: 1, formW: 6 }, prepO: -1 }),
           o(c => ti(c, 'Wants the ball', 4, 1), "He counts too. He can tell you how many he had, how many he should have had, and what the difference is worth.", { p: { morale: -5, trust: -3, form: 1 } })),

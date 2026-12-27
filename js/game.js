@@ -372,8 +372,8 @@ const missWeeks = () => { const z = G.r(); return z < .24 ? 0 : z < .53 ? 1 : z 
 function injure(g, u, v) {
   if (G.r() > HURT_PLAY) return; const t = G.r() < .5 ? g.pos : opp(g, g.pos), w = t === g.pos ? u : v, me = t === S.U.team, pool = t === g.pos ? [u.qb, ...u.rbs, ...u.wrs.slice(0, 3), ...u.tes.slice(0, 1), ...u.ol] : [...v.eds, ...v.dts, ...v.lbs, ...v.cbs, ...v.ss];
   const p = G.wpick(pool, x => x.ghost || x.gi ? 0 : (HURT[x.pos] || 2) * (x === u.rbs[1] || x === v.eds[2] || x === v.dts[2] || x === v.lbs[2] ? .5 : 1) * (G.age(x) > 30 ? 1.25 : 1) * (x.tr && x.tr.includes('Ironman') ? .45 : 1)); if (!p || p.ghost) return; if (G.r() > (me ? .8 + S.U.injRisk + (S.U.m.fatigue - 40) * .006 : .8)) return;
-  const wk = missWeeks(); p.gi = wk; g.hurt.push({ i: p.i, n: p.n, pos: p.pos, t, wk });
-  p.inj = wk + 1; const nu = dayUnits(g, t); g.S[t].u = nu; g.log.push({ type: 'play', kind: 'inj', q: g.q, clk: mmss(g.clk), t, txt: `${p.n} (${p.pos}, ${S.T[t].nick}) goes down and heads inside.`, sc: { ...g.sc }, big: 'inj' });
+  const wk = missWeeks(), ij = G.injPick(p, wk), pt = ij[4]; p.gi = wk; p.ij = ij[0]; g.hurt.push({ i: p.i, n: p.n, pos: p.pos, t, wk, ij: p.ij });
+  p.inj = wk + 1; const nu = dayUnits(g, t); g.S[t].u = nu; g.log.push({ type: 'play', kind: 'inj', q: g.q, clk: mmss(g.clk), t, txt: `${p.n} (${p.pos}, ${S.T[t].nick}) ${pt === 'head' ? 'is being checked for a concussion and heads inside' : p.ij === 'cramps' ? 'is cramping up and heads inside' : `goes down with ${/^[aeA]/.test(pt) ? 'an' : 'a'} ${{ ribs: 'rib', core: 'abdominal' }[pt] || pt} injury and heads inside`}.`, sc: { ...g.sc }, big: 'inj' });
 }
 // Post-game: move game stats into season stats, apply injuries, results
 G.settle = g => {

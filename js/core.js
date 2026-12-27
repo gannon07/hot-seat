@@ -63,6 +63,30 @@ G.offIR = p => { const T = S.T[p.t]; (T.irB = (T.irB || []).filter(e => e[1] ===
 // when a hurt player plays again. Each week played heals one week, and 26 more come off by training camp.
 // { w } a week this season, { pr } a playoff round, { nx } a week of the coming season, 0 when he is ready for camp
 const HEAL = 26;
+// Injuries by name: [name, fewest and most weeks missed, how common, body part]. Body parts by position and by time missed are from NFL injury reports, 2022 to 2025;
+// the week ranges for each diagnosis are the usual recovery times, with 0 a knock that costs the rest of one game.
+const INJ = [
+  ['cramps', 0, 0, 40, 'calf'], ['stinger', 0, 0, 35, 'neck'], ['bruised knee', 0, 1, 60, 'knee'], ['rolled ankle', 0, 0, 90, 'ankle'], ['bruised thigh', 0, 1, 25, 'quad'], ['bruised shoulder', 0, 1, 34, 'shoulder'], ['bruised ribs', 0, 2, 13, 'ribs'], ['tight hamstring', 0, 0, 55, 'hamstring'], ['dislocated finger', 0, 1, 14, 'hand'], ['back spasms', 0, 1, 14, 'back'],
+  ['concussion', 1, 1, 180, 'head'], ['concussion', 2, 2, 80, 'head'], ['concussion', 3, 5, 28, 'head'],
+  ['low ankle sprain', 1, 2, 103, 'ankle'], ['mild hamstring strain', 1, 1, 93, 'hamstring'], ['hamstring strain', 2, 5, 100, 'hamstring'], ['sprained knee', 1, 2, 80, 'knee'], ['sprained shoulder', 1, 3, 32, 'shoulder'], ['mild calf strain', 1, 1, 34, 'calf'], ['calf strain', 2, 6, 25, 'calf'], ['groin strain', 1, 4, 24, 'groin'], ['hip pointer', 1, 2, 22, 'hip'], ['hip flexor strain', 2, 5, 18, 'hip'], ['quad strain', 1, 5, 18, 'quad'],
+  ['sprained foot', 1, 4, 20, 'foot'], ['turf toe', 1, 6, 9, 'toe'], ['strained back', 1, 4, 11, 'back'], ['strained neck', 1, 4, 14, 'neck'], ['cracked ribs', 2, 4, 9, 'ribs'], ['oblique strain', 1, 4, 9, 'core'], ['broken finger', 1, 3, 10, 'hand'], ['broken thumb', 3, 6, 8, 'hand'], ['broken hand', 3, 6, 9, 'hand'], ['hyperextended elbow', 1, 3, 9, 'elbow'], ['pectoral strain', 1, 5, 14, 'chest'],
+  ['high ankle sprain', 3, 7, 95, 'ankle'], ['sprained MCL', 2, 6, 80, 'knee'], ['bone bruise in his knee', 2, 5, 28, 'knee'], ['torn meniscus', 4, 12, 45, 'knee'], ['sprained PCL', 4, 8, 12, 'knee'], ['separated shoulder', 2, 5, 16, 'shoulder'], ['dislocated shoulder', 4, 9, 12, 'shoulder'], ['fractured collarbone', 6, 11, 14, 'shoulder'], ['plantar fasciitis', 2, 6, 8, 'foot'],
+  ['torn hamstring', 7, 17, 22, 'hamstring'], ['torn calf muscle', 7, 11, 12, 'calf'], ['sports hernia', 5, 10, 10, 'core'], ['dislocated elbow', 5, 9, 5, 'elbow'], ['broken wrist', 6, 11, 8, 'arm'], ['broken forearm', 6, 14, 8, 'arm'], ['stress fracture in his foot', 6, 13, 14, 'foot'], ['broken foot', 8, 17, 14, 'foot'], ['fractured fibula', 6, 14, 14, 'leg'], ['ankle fracture', 9, 20, 18, 'ankle'], ['herniated disc', 8, 24, 9, 'back'], ['neck injury', 9, 24, 7, 'neck'],
+  ['torn pectoral muscle', 13, 27, 16, 'chest'], ['torn biceps', 13, 26, 9, 'arm'], ['torn triceps', 14, 27, 9, 'arm'], ['Lisfranc injury', 13, 30, 14, 'foot'], ['torn labrum', 15, 28, 16, 'shoulder'], ['torn ACL', 18, 36, 105, 'knee'], ['torn Achilles', 20, 37, 38, 'Achilles'], ['broken leg', 18, 34, 18, 'leg'], ['dislocated ankle', 18, 32, 10, 'ankle'], ['torn patellar tendon', 26, 37, 9, 'knee'], ['torn ACL and MCL', 27, 37, 16, 'knee']
+];
+// how much more or less often each position hurts a body part than the average player
+const INJP = {
+  QB: { head: 1.5, hand: 3, shoulder: 2, ribs: 2.5, elbow: 2.5, hamstring: .35, knee: .7, neck: 1, quad: .3, groin: .4, chest: .6, arm: 1, toe: 1.6 }, RB: { ankle: 1.4, hand: 1.7, toe: 1.7, shoulder: .8, groin: 1.4, chest: .5, hip: .5 }, WR: { hamstring: 1.4, foot: 1.6, head: 1.2, knee: .75, neck: .5, elbow: .5, arm: .5, groin: 1.4 }, TE: { head: 1.2, foot: 1.7, neck: 1.1, back: 1.4, core: .8 },
+  OL: { ankle: 1.4, knee: 1.35, hamstring: .35, quad: .5, groin: .7, elbow: 1.6, arm: 1.5, back: 1.1, ribs: .4 }, DL: { knee: 1.45, calf: 1.7, hamstring: .45, head: .5, arm: 1.6, chest: 1.3, back: 1.1, toe: .8 }, LB: { hamstring: 1.25, hip: 1.6, groin: 1.5, chest: 1.3, ankle: .95, shoulder: .8, foot: .6 }, DB: { hamstring: 1.55, quad: 1.4, neck: 1.4, ankle: .7, knee: .85, hip: 1.3, arm: .6, elbow: .7 }, KP: { quad: 4, hip: 3.5, groin: 2, back: 3, hamstring: 1.4, head: .15, knee: .4, hand: .2, shoulder: .4 }
+};
+const INJG = { OT: 'OL', OG: 'OL', C: 'OL', EDGE: 'DL', DT: 'DL', CB: 'DB', S: 'DB', K: 'KP', P: 'KP' };
+// name an injury that keeps him out wk weeks
+G.injPick = (p, wk) => { wk = clamp(wk, 0, 37); const m = INJP[INJG[p.pos] || p.pos] || {}, l = INJ.filter(x => wk >= x[1] && wk <= x[2]); return G.wpick(l, x => x[3] * (m[x[4]] || 1)); };
+// what is wrong with him. Anyone hurt before injuries had names gets one that fits the time he has left.
+G.injN = p => { if (!p.inj) return ''; if (!p.ij) p.ij = G.injPick(p, Math.max(p.inj - 1, p.ir ? 4 : 0, 0))[0]; return p.ij; };
+G.injCap = p => { const n = G.injN(p); return n && n[0].toUpperCase() + n.slice(1); };
+// "a torn ACL", "an ankle fracture", "cramps"
+G.injA = n => /^(cramps|back spasms|turf toe|plantar|(bruised|cracked) ribs)/.test(n) ? n : (/^[aeiou]/.test(n) ? 'an ' : 'a ') + n;
 G.backAt = p => {
   const k = p.inj || 0, wk = S.phase === 'week' || S.phase === 'pre', po = S.phase === 'playoffs'; if (!wk && !po) return { nx: S.phase === 'camp' ? 1 + k : k > HEAL ? 1 + k - HEAL : 0 };
   const now = po ? 19 + S.pr : S.week; let w = now + k; const T = S.T[p.t], out = po && T && !(S.pg || []).some(g => g.a === p.t || g.h === p.t) && !(S.pr === 0 && T.po && T.seed === 1); if (p.ir && !p.ir.ret || out) w = Math.max(w, 23);      // nothing left to come back to this year
