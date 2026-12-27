@@ -51,6 +51,18 @@ const open_ = h => {
 A.close = () => { const b = UI.dlgR === playerDlg && UI.bk; UI.bk = null; UI.pl = null; UI.cc = 0; if (b) { const k = $('#dlg .sheet'); UI.dlgR = null; if (b.f) { b.f(); k.scrollTop = b.y; } else { k.innerHTML = b.h; k.scrollTop = b.y; } return; } $('#dlg').close(); render(); };
 const commit = () => { Save.later(); render(); };
 
+// iPhones zoom on a quick second tap even when the page asks them not to, mostly when the screen was redrawn between taps. Stop that tap's
+// default and press the button ourselves, so fast tapping still counts. Pinching is left alone.
+{
+  let t0 = 0, x0 = 0, y0 = 0, sx = 0, sy = 0, one = false;
+  document.addEventListener('touchstart', e => { one = e.touches.length === 1; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true, capture: true });
+  document.addEventListener('touchend', e => {
+    const t = e.changedTouches[0]; if (!one || e.touches.length || !t || Math.abs(t.clientX - sx) + Math.abs(t.clientY - sy) > 14) { t0 = 0; return; }
+    const q = e.timeStamp - t0 < 400 && Math.abs(t.clientX - x0) + Math.abs(t.clientY - y0) < 60; t0 = e.timeStamp; x0 = t.clientX; y0 = t.clientY;
+    const el = e.target.closest ? e.target : null; if (!q || !e.cancelable || !el || el.closest('select, textarea, input:not([type=checkbox])')) return;
+    e.preventDefault(); const c = el.closest('button, a, label, summary, input, [data-a]'); if (c && !c.disabled) c.click();
+  }, { passive: false, capture: true });
+}
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const f = A[b.dataset.a]; if (f) { if (b.tagName === 'A') e.preventDefault(); f(b.dataset.x, b); } });
 document.addEventListener('input', e => { const b = e.target.closest('[data-i]'); if (b && A[b.dataset.i]) A[b.dataset.i](b.value, b); });
 document.addEventListener('change', e => { const b = e.target.closest('[data-c]'); if (b && A[b.dataset.c]) A[b.dataset.c](b.value, b); });
