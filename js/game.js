@@ -106,7 +106,7 @@ function kickoff(g, from) {
   }
   if (td) { score(g, rt, 6); g.pos = rt; g.clk -= Math.min(g.clk, 12); sa(w, 'rtd'); g.pend = 'pat'; return say(g, `${last(w)} takes the kickoff all the way back for a touchdown!`, { big: 'td', t: rt, sd: `${w.n} ${100 - c}-yard kickoff return` }); }
   g.clk -= Math.min(g.clk, y >= 40 ? 8 : 5);
-  if (G.r() < .008) { newDrive(g, from, 100 - end); return say(g, `Kickoff. ${last(w)} fumbles on the return, and ${S.T[from].nick} recover at the ${spot(g)}!`, { kind: 'kick', big: 'int' }); }
+  if (G.r() < .008) { g.ts[rt].to++; sa(w, 'fl'); if (g.q >= 5) g.otp++; newDrive(g, from, 100 - end); return say(g, `Kickoff. ${last(w)} fumbles on the return, and ${S.T[from].nick} recover at the ${spot(g)}!`, { kind: 'kick', big: 'int' }); }
   newDrive(g, rt, end); return say(g, y >= 40 ? `Kickoff. ${last(w)} breaks loose for ${y} yards, out to the ${spot(g)}!` : `Kickoff. ${last(w)} returns it ${y} yards. ${nick} start at the ${spot(g)}.`, { kind: 'kick', big: y >= 40 ? 'big' : '' });
 }
 // Two-minute warning: second quarter, fourth quarter, and the overtime period that can end the game. Shown once per period by step().
@@ -250,7 +250,7 @@ function punt(g) {
       return say(g, td ? `${hd} ${last(rt)} takes it all the way, but there is a flag! ${f.n} on the ${nick}. No touchdown, they start at the ${at}.` : `${hd} ${y > 0 ? `${last(rt)} brings it back ${to - L}, but a flag wipes it out.` : 'There is a flag on the return.'} ${f.n} on the ${nick}, who start at the ${at}.`, { kind: 'pen', big: td || y >= 30 ? 'flg' : '' });
     }
     if (td) { runoff(g, 13); endDrive(g, 'Punt'); if (otCheck(g)) return finish(g); score(g, op, 6); g.pos = op; g.pend = 'pat'; sa(rt, 'rtd'); return say(g, `${hd} ${last(rt)} fields it, finds the edge and is gone. Touchdown!`, { big: 'td', t: op, sd: `${rt.n} ${100 - L}-yard punt return` }); }
-    if (G.r() < .022) { runoff(g, 9); if (done()) return finish(g); const at = end(100 - L, t); return say(g, `${hd} ${last(rt)} drops it, and ${S.T[t].nick} recover at the ${at}!`, { kind: 'punt', big: 'int' }); }
+    if (G.r() < .022) { g.ts[op].to++; sa(rt, 'fl'); runoff(g, 9); if (done()) return finish(g); const at = end(100 - L, t); return say(g, `${hd} ${last(rt)} drops it, and ${S.T[t].nick} recover at the ${at}!`, { kind: 'punt', big: 'int' }); }
     const ret = to - L; runoff(g, 12); if (L + ret < 20) sa(pu, 'p20'); if (done()) return finish(g); const at = end(L + ret); return say(g, `${hd} ${ret > 0 ? `${last(rt)} brings it back ${ret} to the ${at}.` : `${last(rt)} is dropped right there at the ${at}.`}`, { kind: 'punt', big: ret >= 30 ? 'big' : '' });
   }
   runoff(g, 8); if (L < 20) sa(pu, 'p20'); if (done()) return finish(g); const pf2 = G.r() < .034 ? retPen(g, op, 1) : 0, at = pf2 ? spot(g, L, op) : end(L), fly = pf2 ? end(pf2.on(L)) : ''; if (pf2) return say(g, `${hd} ${x < pr + pf ? 'Fair catch' : 'Downed'} at the ${at}, but ${pf2.n.toLowerCase()} on the ${nick} moves them back to the ${fly}.`, { kind: 'pen' }); return say(g, `${hd} ${x < pr + pf ? `Fair catch at the ${at}.` : G.r() < .6 ? `Downed at the ${at}.` : `Out of bounds at the ${at}.`}`, { kind: 'punt', big: L <= 5 ? 'good' : '' });
@@ -300,10 +300,11 @@ function play(g, go4) {
   const t = g.pos, op = opp(g, t), o = g.S[t], d = g.S[op], O = OPLAN[o.off], D = DPLAN[d.def], u = o.u, v = d.u, T = g.ts[t], diff = lead(g, t), late = g.q === 4 || g.q >= 5; g.n++;
   const ex = ((EDGE_M[o.off] || {})[d.def] || 0), A = o.bo - d.bd + ex * 1.6 + (g.mom * (t === g.home ? 1 : -1)) * .25; const run0 = g.run; g.run = false; if (G.r() < FLAG) { const f = flag(g, run0); if (f) return f; } T.ply++; if (g.dr) g.dr.ply++;
   if (g.dn === 3) T.at3++;
-  const sit = sitFor(g), hurry = !sit && ((g.q >= 5 && !g.pl && diff <= 0 && g.clk < 330) || (late && diff < 0 && g.clk < 240) || (g.q === 4 && diff === 0 && g.clk <= 100 && g.yl > 25) || (g.q === 2 && g.clk <= 120) || (late && diff <= -9 && g.clk < 480)), bleed = late && diff > 0 && g.clk < 300;
+  const sit = sitFor(g), hurry = !sit && ((g.q >= 5 && !g.pl && (diff < 0 && g.clk < 180 || diff === 0 && g.clk < 120)) || (late && diff < 0 && g.clk < 240) || (g.q === 4 && diff === 0 && g.clk <= 100 && g.yl > 25) || (g.q === 2 && g.clk <= 120) || (late && diff <= -9 && g.clk < 480)), bleed = late && diff > 0 && g.clk < 300;
   if (bleed && g.clk <= (g.dn <= 1 ? 120 : g.dn === 2 ? 78 : 40) && g.dn < 4 && g.to[op] === 0) { g.clk = 0; T.ply--; return say(g, `${S.T[t].nick} take a knee. That will do it.`, { kind: 'q' }); }
   let pp = g.dn === 1 ? .5 : g.dn === 2 ? (g.dist >= 7 ? .63 : g.dist <= 3 ? .4 : .55) : g.dn === 3 ? (g.dist >= 5 ? .92 : g.dist >= 3 ? .8 : .45) : g.dist > 2 ? .88 : .45;
-  pp += O.pass + (o.adjP || 0) + (u.q + u.recv - u.rb - u.rush) * .003 + (g.cold ? -.05 : 0); if (hurry) pp = .9; if (sit) pp = sitPass(g); if (bleed) pp = Math.min(pp, g.dn === 3 && g.dist > 5 ? .55 : .2); else if (g.q === 4 && diff > 10) pp -= .2; if (g.yl > 96 && g.dist <= 2) pp -= .15;
+  pp += O.pass + (o.adjP || 0) + (u.q + u.recv - u.rb - u.rush) * .003 + (g.cold ? -.05 : 0); if (hurry && !(g.q >= 5 && diff === 0 && g.clk > 40)) pp = g.clk > 120 && diff >= -8 ? .8 : .9; if (sit) pp = sitPass(g); if (bleed) pp = Math.min(pp, g.dn === 3 && g.dist > 5 ? .55 : .2); else if (g.q === 4 && diff > 10) pp -= .2; if (g.yl > 96 && g.dist <= 2) pp -= .15;
+  const soft = g.q === 4 && g.clk <= 300 && diff <= -4 && diff >= -8 ? .06 : 0;   // defenses protecting a one-score lead give up the short stuff
   let txt = '', y = 0, big = '', kind = 'run', stop = false, tov = false, scp = null, loose = 0;
   const tackler = () => G.wpick([...v.lbs, ...v.ss, ...v.dts.slice(0, 2), ...v.eds.slice(0, 2), ...v.cbs], p => ({ LB: 3.1, S: 2.3, CB: 1.3, DT: 1.1, EDGE: 1.2 })[p.pos] * (p.ovr / 75) || 1);
   if (G.r() < pp) {                                             // ---- pass
@@ -318,7 +319,7 @@ function play(g, go4) {
       const wd = clamp(.15 + O.deep + D.deep * .55 + (u.qd - 77) * .003 + (g.yl > 80 ? -.13 : 0), .015, .4), ws = clamp(.57 + O.short + (g.dist > 9 && g.dn >= 3 ? -.18 : 0), .2, .85), z = G.r(), k = z < wd ? 'd' : z < wd + (1 - wd) * ws ? 's' : 'm';
       const br = D.br ? .5 : 1; const tg = G.wpick([...u.wrs.slice(0, 3).map((p, i) => [p, [1.2, 1, .76][i] * (i ? 1 : br)]), [u.tes[0], k === 'd' ? .35 : .95], [u.rbs[0], k === 's' ? 1.05 : .06], [u.tes[1], .14], [u.rbs[1], k === 's' ? .35 : .02], [u.wrs[3], .22]], a => a[1] * Math.pow(Math.max(45, G.eff(a[0])) / 77, 1.2))[0];
       const cov = D.br && tg === u.wrs[0] ? 5 : 0, rv = (G.eff(tg) + (tg.sk[2] || 70)) / 2, q = k === 'd' ? u.qd : u.qa; const m = (q - 80) * .0022 + (rv - 80) * .0018 + (u.recv - 79) * .0016 - (v.cv + cov - 78) * .0036 + A * .0034 - Math.max(0, prs) * .002;
-      const pc = clamp({ s: .75, m: .61, d: .385 }[k] + m + D.comp + (O.comp || 0) - (g.cold ? .025 : 0) - tight(g.yl)[2], .12, .93), pi = clamp({ s: .011, m: .026, d: .05 }[k] * Math.exp((v.cv - 78) * .022 - (u.qi - 79) * .028 + Math.max(0, prs) * .012 - A * .02) * O.int * D.int * (hurry && diff < 0 ? 1.35 : 1), .003, .12), z2 = G.r();
+      const pc = clamp({ s: .75, m: .61, d: .385 }[k] + m + D.comp + (O.comp || 0) - (g.cold ? .025 : 0) + soft - tight(g.yl)[2], .12, .93), pi = clamp({ s: .011, m: .026, d: .05 }[k] * Math.exp((v.cv - 78) * .022 - (u.qi - 79) * .028 + Math.max(0, prs) * .012 - A * .02) * O.int * D.int * (hurry && diff < 0 ? 1.35 : 1), .003, .12), z2 = G.r();
       sa(u.qb, 'pa'); T.pa++; sa(tg, 'tg'); scp = tg; const nm = last(tg);
       if (z2 < pi) { const w = G.wpick([...v.cbs, ...v.ss, v.lbs[0]], p => ({ CB: 1.4, S: 1.2, LB: .55 })[p.pos] * Math.pow((p.sk[3] || 70) / 76, 3) || .1); sa(w, 'in'); sa(w, 'pd'); sa(u.qb, 'pi'); tov = true; big = 'int'; const air = k === 's' ? 6 : k === 'm' ? 14 : 32, rr = G.r() < .5 ? 0 : G.ri(3, 28); g.rety = clamp(100 - (g.yl + air) + rr, 1, 100); kind = 'int'; txt = `Intercepted! ${last(w)} ${G.pick(['jumps the route', 'reads it the whole way', 'comes down with the overthrow', 'undercuts ' + nm])}.`; if (g.rety >= 100 || G.r() < .05) { score(g, op, 6); sa(w, 'dtd'); endDrive(g, 'Interception TD'); T.to++; g.pos = op; g.pend = 'pat'; runoff(g, 10); return say(g, txt + ' He takes it all the way back. Touchdown!', { big: 'td', kind, t: op, sd: `${w.n} interception return` }); } }
       else if (z2 < pi + pc) {
@@ -343,7 +344,7 @@ function play(g, go4) {
     const fast = hurry && (g.clk <= 120 || g.q >= 5), scr = txt.includes('pulls it down'), po = kind === 'pass' ? fast ? g.to[t] ? .29 : .36 : hurry ? .19 : .15 : scr ? (fast ? .42 : bleed || sit ? .1 : .3) : fast ? .13 : bleed || sit ? .03 : .08;
     if (G.r() < po) { stop = true; if (hurry) txt = txt.replace('on the slant for', 'on a quick out for').replace('over the middle for', 'by the sideline for').replace('up the gut', 'around the edge').replace(/\.$/, '') + (scr ? ' and gets out of bounds.' : G.pick([', and he gets out of bounds.', ' and steps out to stop the clock.'])); }
   }
-  let tm = stop ? G.ri(5, 8) : hurry ? G.ri(14, 23) : bleed || sit ? G.ri(41, 45) : O.fast ? G.ri(28, 37) : O.slow ? G.ri(39, 46) : G.ri(36, 45);
+  let tm = stop ? G.ri(5, 8) : hurry ? diff < 0 && g.q >= 4 && g.clk <= 60 ? G.ri(11, 19) : G.ri(14, 23) : bleed || sit ? G.ri(41, 45) : O.fast ? G.ri(28, 37) : O.slow ? G.ri(39, 46) : G.ri(36, 45);
   let useTO = '';                                                // whose timeout stops the clock after this play. Only spent if the play leaves it running.
   const mineD = g.usr === op && g.watch && S.U.role === 'hc', soon = warnDue(g) && g.clk > 120 && g.clk < WARN_SOON;
   if (!stop && !mineD && g.to[op] > 0 && !soon && (bleed && g.clk < 150 || !bleed && G.r() < saveTO(g, g.yl + y, diff))) { useTO = op; tm = 7; }
