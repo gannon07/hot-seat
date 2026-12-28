@@ -112,7 +112,7 @@ G.full = t => { const x = S.T[t]; return x.city + ' ' + x.nick; };
 G.absw = () => (S.year - START - (['fa', 'scout', 'draft', 'camp'].includes(S.phase) ? 1 : 0)) * 60 + (S.phase === 'week' ? S.week : ({ pre: 0, playoffs: 19 + (S.pr || 0), end: 24, staff: 25, resign: 27, fa: 29, scout: 33, draft: 36, camp: 38, out: 5 })[S.phase] || 0);
 G.last = n => { const a = n.split(' '); return /^(Jr\.?|Sr\.?|II|III|IV|V)$/.test(a[a.length - 1]) && a.length > 2 ? a[a.length - 2] : a[a.length - 1]; };
 G.money = k => { if (!Math.round(k)) return '$0'; const a = Math.abs(k), s = k < 0 ? '-' : ''; return a >= 1000 ? s + '$' + (a / 1000).toFixed(a >= 99950 ? 0 : a < 2995 ? 2 : 1) + 'M' : s + '$' + Math.round(a) + 'K'; };
-G.news = (txt, tag = 'League', big = 0) => { S.news.unshift({ y: S.year, w: S.phase === 'week' ? S.week : S.phase, t: txt, g: tag, b: big }); if (S.news.length > 160) S.news.length = 160; };
+G.news = (txt, tag = 'League', big = 0) => { S.news.unshift({ y: S.year, w: S.phase === 'week' ? S.week : S.phase, t: txt, g: tag, b: big, ...(S.phase === 'playoffs' ? { r: S.pr } : {}) }); if (S.news.length > 160) S.news.length = 160; };
 G.diff = () => (S.U.diff - 50) / 50;                           // -1 forgiving .. +1 brutal
 
 // ---------- roster moves ----------
