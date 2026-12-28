@@ -284,7 +284,7 @@ G.flex = t => sum(G.ros(t).map(p => G.capY() === S.year && p.con && p.con.rs !==
 G.ntcOk = (p, to) => !p.con || !p.con.ntc || ['contend', 'push'].includes(S.T[to].dir || G.direction(to)) || !!p.req;
 // Getting a traded player back (p.trd: [old team, year, games on a roster since]). Not by trade until two seasons pass.
 // By waiver claim only after four games on someone else's roster. As a free agent, any time.
-G.noBack = (p, t) => (p.trd || []).some(e => e[0] === t && G.capY() < e[1] + 2);
+G.noBack = (p, t) => G.pkOn(p) || (p.trd || []).some(e => e[0] === t && G.capY() < e[1] + 2);
 G.noClaim = (p, t) => (p.trd || []).some(e => e[0] === t && G.capY() < e[1] + 2 && e[2] < 4);
 G.trdWk = ts => { for (const t of ts) for (const p of G.ros(t)) if (p.trd && !p.ps && !p.ir) for (const e of p.trd) e[2]++; };
 // what the user must clear to complete a deal: roster spots in season, and cap room. He does it as part of the trade, not before he can ask.
@@ -295,7 +295,7 @@ G.tradeNeed = (u, ga, gb) => {
 G.tradeBlock = (a, b, ga, gb) => {                              // hard rule problems, or ''
   if (!G.canTrade()) return 'The trade deadline has passed.'; const y = G.capY();
   for (const [t, out, inn, o] of [[a, ga, gb, b], [b, gb, ga, a]]) {
-    const po = out.filter(x => typeof x !== 'string').map(i => S.P[i]), pi = inn.filter(x => typeof x !== 'string').map(i => S.P[i]); for (const p of po) { if (G.noBack(p, o)) return `The ${S.T[o].nick} traded ${p.n} away, so they cannot trade for him again until two seasons pass. They could sign him if he is released.`; if (!G.ntcOk(p, o)) return `${p.n} has a no-trade clause and will not go to the ${S.T[o].nick}.`; if (p.con && p.con.s === S.year && p.con.tp === 'vet' && S.phase === 'fa' && p.newS) return `${p.n} only just signed.`; }
+    const po = out.filter(x => typeof x !== 'string').map(i => S.P[i]), pi = inn.filter(x => typeof x !== 'string').map(i => S.P[i]); for (const p of po) { if (G.pkOn(p)) return `${p.n} was just signed off a practice squad, so he has to hold his roster spot through week ${p.pk[1]}.`; if (G.noBack(p, o)) return `The ${S.T[o].nick} traded ${p.n} away, so they cannot trade for him again until two seasons pass. They could sign him if he is released.`; if (!G.ntcOk(p, o)) return `${p.n} has a no-trade clause and will not go to the ${S.T[o].nick}.`; if (p.con && p.con.s === S.year && p.con.tp === 'vet' && S.phase === 'fa' && p.newS) return `${p.n} only just signed.`; }
     if (t === G.ut()) { const c = G.tradeNeed(t, out, inn).cap; if (c && c > sum(G.act(t).filter(p => !out.includes(p.i)).map(p => Math.max(0, G.hit(p, y) - G.dead(p, y)[0])))) return `You would be ${G.money(c)} over the cap, more than you could clear with cuts.`; }
   } return '';
 };
@@ -373,7 +373,7 @@ G.blkCalls = () => { if (!G.gm() || !G.canTrade()) return; S.offers = S.offers |
 // how many teams he would clearly improve and that would make an offer today, worked out once a week per player
 G.blkInt = p => { const k = S.year + S.phase + S.week + '|' + p.i + '|' + p.t; G._bi = G._bi || {}; if (G._bi[k] === undefined) G._bi[k] = Object.keys(S.T).filter(t => { if (t === G.ut()) return false; const s = G.ros(t).filter(q => q.pos === p.pos).sort((a, b) => b.ovr - a.ovr)[STARTERS[p.pos] - 1]; return p.ovr > (s ? s.ovr : 55) + 3 && !!G.offerFor(t, [p.i], G.ut()); }).length; return G._bi[k]; };
 G.blkPut = p => {
-  if (p.block) { p.block = 0; return ''; } if (!G.canTrade()) return 'The trade window is closed.'; if (G.blkList().length >= BLK_MAX) return `You can list ${BLK_MAX} players at a time.`; if (p.ps || p.ir) return p.ir ? 'He is on injured reserve.' : 'Practice squad players cannot be traded.';
+  if (p.block) { p.block = 0; return ''; } if (G.pkOn(p)) return `He has to hold his roster spot through week ${p.pk[1]}.`; if (!G.canTrade()) return 'The trade window is closed.'; if (G.blkList().length >= BLK_MAX) return `You can list ${BLK_MAX} players at a time.`; if (p.ps || p.ir) return p.ir ? 'He is on injured reserve.' : 'Practice squad players cannot be traded.';
   p.block = 1; if (p.blkY !== S.year) { p.blkY = S.year; if (p.req) p.mor = clamp(p.mor + 6, 0, 100); else { p.mor = clamp(p.mor - 8, 0, 100); p.tru = clamp(p.tru - 8, 0, 100); } S.offers = S.offers || []; G.blkOffer(p, 1); } return '';
 };
 
@@ -389,7 +389,7 @@ G.capFix = (t, y, want = 0) => {
     const l = G.ros(t), tight = G.space(t, S.year + 1) < 20000;
     // move salary into bonus, a few times a year at most, and only while next year can carry it
     if (y === S.year && l.filter(p => p.con && p.con.rs === S.year).length < (tight ? 1 : 4)) { const r = l.filter(p => p.con && p.con.rs !== S.year && p.ovr >= 76 && G.age(p) < 32).sort((a, b) => G.restructure(b, 1, true) - G.restructure(a, 1, true))[0]; if (r && G.restructure(r, 1, true) > 1500) { G.restructure(r, 1); continue; } }
-    const k = G.nAct(t) <= 53 ? ms : 0, c = l.filter(p => p.con).map(p => { const h = G.hit(p, y), [d, d2] = G.dead(p, y), s = h - d - k; return { p, s, d2, v: s - d2 * .8 - G.mv(p, y) * (p.ovr >= 80 ? 1.1 : .8) }; }).filter(x => x.s > 300 && x.d2 < x.s * 1.5 && !(x.p.pos === 'QB' && x.p.ovr > 78) && (x.p.ovr < 84 || n > 14)).sort((a, b) => b.v - a.v)[0]; if (!c || inS && ++cuts > 3) break; G.cut(c.p, false, true);
+    const k = G.nAct(t) <= 53 ? ms : 0, c = l.filter(p => p.con && !G.pkOn(p)).map(p => { const h = G.hit(p, y), [d, d2] = G.dead(p, y), s = h - d - k; return { p, s, d2, v: s - d2 * .8 - G.mv(p, y) * (p.ovr >= 80 ? 1.1 : .8) }; }).filter(x => x.s > 300 && x.d2 < x.s * 1.5 && !(x.p.pos === 'QB' && x.p.ovr > 78) && (x.p.ovr < 84 || n > 14)).sort((a, b) => b.v - a.v)[0]; if (!c || inS && ++cuts > 3) break; G.cut(c.p, false, true);
   }
   // Still short: veterans take pay cuts to stay, which is how real teams close the last gap. Never under the minimum, never a rookie deal or guaranteed money.
   if (!mine && y === S.year && !done()) for (const p of G.ros(t).filter(p => p.con && p.con.tp !== 'rookie').sort((a, b) => (G.row(b, y) || [0, 0])[1] - (G.row(a, y) || [0, 0])[1])) { const r = G.row(p, y); if (!r) continue; const cut = Math.min(want - G.room(t, y), Math.max(0, Math.round((r[1] - Math.max(G.minSal(p.ex, y), r[4])) * .5) * (1 - G.paidP(p, y)))); if (cut > 100) { r[1] -= Math.round(cut); p.mor = clamp(p.mor - 4, 0, 100); } if (done()) break; }
@@ -439,7 +439,7 @@ G.wvClear = () => {                                              // the window c
 G.fixRoster = (t, final) => {                                    // get to 53 with enough bodies everywhere
   if (G.ai(t)) G.aiIR(t);
   if (S.phase === 'pre' || S.phase === 'week' || S.phase === 'playoffs' || final) {
-    let l = G.act(t); const max = 53; while (l.length > max) { const c = {}; l.forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const k = l.filter(p => c[p.pos] > MINP[p.pos] && !(p.dy === S.year && p.dr <= 3)).sort((a, b) => (a.ovr + (a.pot - a.ovr) * .35 + (IDEAL[a.pos] - c[a.pos]) * 1.6 + G.deadSum(a) / 900) - (b.ovr + (b.pot - b.ovr) * .35 + (IDEAL[b.pos] - c[b.pos]) * 1.6 + G.deadSum(b) / 900))[0]; if (!k) break; G.cut(k, false, true); if (!(t === G.ut() && G.waive(k, t)) && G.age(k) <= 24 && k.ovr < 70 && S.PS[t].length < PS_MAX && G.psVetOk(k, t)) G.toPS(k, t); l = G.act(t); }
+    let l = G.act(t); const max = 53; while (l.length > max) { const c = {}; l.forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const k = l.filter(p => c[p.pos] > MINP[p.pos] && !G.pkOn(p) && !(p.dy === S.year && p.dr <= 3)).sort((a, b) => (a.ovr + (a.pot - a.ovr) * .35 + (IDEAL[a.pos] - c[a.pos]) * 1.6 + G.deadSum(a) / 900) - (b.ovr + (b.pot - b.ovr) * .35 + (IDEAL[b.pos] - c[b.pos]) * 1.6 + G.deadSum(b) / 900))[0]; if (!k) break; G.cut(k, false, true); if (!(t === G.ut() && G.waive(k, t)) && G.age(k) <= 24 && k.ovr < 70 && S.PS[t].length < PS_MAX && G.psVetOk(k, t)) G.toPS(k, t); l = G.act(t); }
   }
   for (const pos of POS) { let n = G.act(t).filter(p => p.pos === pos).length; while (n < MINP[pos] && S.R[t].length < 90) { const up = G.pss(t).filter(p => p.pos === pos).sort((a, b) => b.ovr - a.ovr)[0], fa = G.cheap(pos, t)[0]; const p = up && (!fa || up.ovr >= fa.ovr - 2) ? up : fa; if (!p) { const q = G.mkFill(pos); G.place(q, t); q.con = G.minCon(q); } else { G.place(p, t); p.con = G.minCon(p); } n++; } }
   if (final || S.phase === 'week' || S.phase === 'pre') { let g = 0; while (G.nAct(t) < 53 && g++ < 30) { const c = {}; G.act(t).forEach(p => c[p.pos] = (c[p.pos] || 0) + 1); const p = POS.flatMap(x => c[x] < IDEAL[x] + 1 ? G.cheap(x, t).slice(0, 1) : []).sort((a, b) => b.ovr - a.ovr)[0]; if (!p) break; G.place(p, t); p.con = G.minCon(p); } while (G.nAct(t) > 53 && t !== G.ut()) { const p = G.act(t).sort((a, b) => G.pkOn(a) - G.pkOn(b) || a.ovr - b.ovr)[0]; G.cut(p, false, true); } }
@@ -455,7 +455,7 @@ G.fillPS = weekly => {
 };
 // ---------- signing players off other teams' practice squads ----------
 // Straight to the 53, never to another practice squad. He holds that spot for three weeks. Not from the team you play next.
-G.pkOn = p => !!(p.pk && p.pk[0] === S.year && S.phase === 'week' && S.week <= p.pk[1]);
+G.pkOn = p => !!(p.pk && S.T[p.t] && !p.ps && p.pk[0] === S.year && S.phase === 'week' && S.week <= p.pk[1]);
 G.nextOpp = t => { if (S.phase === 'playoffs') { const g = (S.pg || []).find(x => !x.done && (x.a === t || x.h === t)); return g ? (g.a === t ? g.h : g.a) : ''; } let g = G.gameOf(t); if (g && g.done) g = G.gameOf(t, S.week + 1); return g ? (g.a === t ? g.h : g.a) : ''; };
 G.psTake = (p, t) => { const from = p.t; G.place(p, t); p.con = G.minCon(p); p.pk = [S.year, S.week + 2]; p.mor = 64; p.tru = 58; if (from === S.U.team) { const z = { i: p.i, n: p.n, pos: p.pos, ovr: p.ovr, t, y: S.year, w: S.week }; (S.psL = S.psL || []).push(z); S.psH = [z, ...(S.psH || [])].slice(0, 12); } if (G.ai(t)) { G.wvRoom(t, [p.i]); } G.auto(t, t === G.ut()); if (p.ovr >= 70 || [t, from].includes(S.U.team)) G.news(`${S.T[t].nick} sign ${p.pos} ${p.n} off the ${S.T[from].nick} practice squad.`, from === S.U.team ? 'Your team' : 'Transactions', from === S.U.team ? 1 : 0); };
 G.psNo = (p, t) => { if (!p.ps || !S.T[p.t] || p.t === t || !['week', 'playoffs'].includes(S.phase)) return 'He cannot be signed right now.'; if (G.nextOpp(t) === p.t) return `You play the ${S.T[p.t].nick} next, so you cannot sign anyone off their practice squad this week.`; if (G.minSal(p.ex) * (1 - G.paid(S.year)) - G.space(t) > G.clear(t)) return 'You do not have the cap room, even for the minimum.'; return ''; };
