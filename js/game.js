@@ -398,7 +398,7 @@ G.settle = g => {
   for (const t of [a, h]) for (const p of G.irs(t)) p.ir.n++;
   if (!g.pl) for (const t of [a, h]) for (const i of g.gd[t].el) { const p = S.P[i]; p.elv = (p.elv || 0) + 1; G.addDead(t, S.year, G.minSal(p.ex) / 18); }       // one week of minimum pay counts on the cap
   for (const [t, T] of [[a, A], [h, H]]) {
-    const s = g.ts[t], q = T.ss; const o = g.ts[t === a ? h : a]; if (!g.pl) { q.g++; q.o += s.yds; q.d += o.yds; q.to += o.to - s.to; q.sk += s.sk; }
+    const s = g.ts[t], q = T.ss; const o = g.ts[t === a ? h : a]; if (!g.pl) { q.g++; q.o += s.yds; q.d += o.yds; q.to += o.to - s.to; q.gv = (q.gv || 0) + s.to; q.tw = (q.tw || 0) + o.to; q.gg = (q.gg || 0) + 1; q.sk += s.sk; }
     const u = g.S[t].u, st = new Set([u.qb, u.rbs[0], ...u.wrs.slice(0, 3), u.tes[0], ...u.ol, ...u.eds.slice(0, 2), ...u.dts.slice(0, 2), ...u.lbs.slice(0, 2), ...u.cbs.slice(0, 3), ...u.ss, u.k, u.pu]);
     for (const p of G.ros(t).concat(G.pss(t))) { const on = st.has(p); if (p.gs || on) { const z = g.pl ? (p.pst = p.pst || {}) : (p.st = p.st || {}); z.g = (z.g || 0) + 1; if (on) z.gs = (z.gs || 0) + 1; for (const k in p.gs || {}) z[k] = k === 'lg' ? Math.max(z[k] || 0, p.gs[k]) : (z[k] || 0) + p.gs[k]; } delete p.gi; }
   }
