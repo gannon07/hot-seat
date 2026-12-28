@@ -51,7 +51,7 @@ G.kicks = w => {
   const ot = nw.filter(x => !WESTT.includes(x.h)).sort((a, b) => G.draw(b) - G.draw(a)), up = clamp(4 - late, nw.some(x => x.k && x.k[1] === atT(3, 16, 25) && !bad(x)) ? 0 : 1, 2); ot.forEach((x, i) => set(x, i < up ? atT(3, 16, 25) : E));
 };
 G.kick = x => {
-  if (x.w === undefined) { if (!x.k) S.pg.slice().sort((a, b) => hsh(a.a + a.h) - hsh(b.a + b.h)).forEach((z, i) => { z.k = ['', POT[S.pr][Math.min(i, POT[S.pr].length - 1)]]; }); return x.k ? x.k[1] : null; }
+  if (x.w === undefined) { if (!x.k) { const q = S.pg.slice().sort((a, b) => hsh(a.a + a.h) - hsh(b.a + b.h)), e = S.pr === 0 && q[2] && WESTT.includes(q[2].h) ? q.findIndex(z => !WESTT.includes(z.h)) : -1; if (e >= 0) [q[2], q[e]] = [q[e], q[2]]; q.forEach((z, i) => { z.k = ['', POT[S.pr][Math.min(i, POT[S.pr].length - 1)]]; }); } return x.k ? x.k[1] : null; }
   if (x.w === 18 && !x.s && S.week < 18) return null; if (!x.k || x.k[0] !== x.s || x.s === 'XM' && S.year === START && !x.k[2]) { G.kicks(x.w); if (x.s === 'XM') x.k[2] = 1; } return x.k[1];
 };
 G.kickT = (x, day) => { const k = G.kick(x); if (k === null) return ''; const d = Math.floor(k / 1440), m = k - d * 1440, h = Math.floor(m / 60); return `${day ? ['Thu', 'Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed'][(d + 14) % 7] + ' ' : ''}${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
