@@ -291,7 +291,7 @@ G.makeCon = (p, yrs, apy, o = {}) => {
   for (let i = 0; i < yrs; i++) y.push([y0 + i, sal[i], i < n ? pr : 0, 0, 0, 0]);
   for (let i = 0; i < voids && yrs + i < 5; i++) y.push([y0 + yrs + i, 0, pr, 0, 0, 1]);
   let g = Math.max(0, total * gp - bonus); for (const r of y) { if (r[5]) continue; const q = Math.min(g, r[1]); r[4] = Math.round(q); g -= q; }
-  return { s: y0, end: y0 + yrs - 1, apy: Math.round(total / yrs), tp: 'vet', g: Math.round(total * gp), y };
+  return { s: y0, end: y0 + yrs - 1, apy: Math.round(total / yrs), tp: 'vet', g: Math.round(total * gp), y, ...(o.ntc ? { ntc: 1 } : {}), ...(o.ntag ? { ntag: 1 } : {}) };
 };
 G.extend = (p, con) => {                                        // new years appended after current deal, bonus spread from now
   const cur = p.con; if (!cur || cur.end < S.year) { p.con = con; return; }   // an expiring deal still owes this season and any void years
