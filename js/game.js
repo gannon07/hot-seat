@@ -397,12 +397,18 @@ G.settle = g => {
   if (!g.pl) { const w = sa_ > sh ? 1 : sa_ < sh ? -1 : 0; const f = (T, O, s, x) => { if (s > 0) T.w++; else if (s < 0) T.l++; else T.t2++; if (T.div === O.div && T.conf === O.conf) { if (s > 0) T.dw++; else if (s < 0) T.dl++; } if (T.conf === O.conf) { if (s > 0) T.cw++; else if (s < 0) T.cl++; } T.stk = s === 0 ? 0 : Math.sign(T.stk) === s ? T.stk + s : s; }; f(A, H, w); f(H, A, -w); A.pf += sa_; A.pa += sh; H.pf += sh; H.pa += sa_; }
   for (const t of [a, h]) for (const p of G.irs(t)) p.ir.n++;
   if (!g.pl) for (const t of [a, h]) for (const i of g.gd[t].el) { const p = S.P[i]; p.elv = (p.elv || 0) + 1; G.addDead(t, S.year, G.minSal(p.ex) / 18); }       // one week of minimum pay counts on the cap
+  if (!S.gr || S.gr.y !== S.year) { S.gr = { y: S.year, l: [] }; for (const p of G.all()) delete p.gl; }
+  S.gr.l.push([g.pl ? 19 + S.pr : S.week, a, h, sa_, sh]);
   for (const [t, T] of [[a, A], [h, H]]) {
     const s = g.ts[t], q = T.ss; const o = g.ts[t === a ? h : a]; if (!g.pl) { q.g++; q.o += s.yds; q.d += o.yds; q.to += o.to - s.to; q.gv = (q.gv || 0) + s.to; q.tw = (q.tw || 0) + o.to; q.gg = (q.gg || 0) + 1; q.sk += s.sk; }
     const u = g.S[t].u, st = new Set([u.qb, u.rbs[0], ...u.wrs.slice(0, 3), u.tes[0], ...u.ol, ...u.eds.slice(0, 2), ...u.dts.slice(0, 2), ...u.lbs.slice(0, 2), ...u.cbs.slice(0, 3), ...u.ss, u.k, u.pu]);
-    for (const p of G.ros(t).concat(G.pss(t))) { const on = st.has(p); if (p.gs || on) { const z = g.pl ? (p.pst = p.pst || {}) : (p.st = p.st || {}); z.g = (z.g || 0) + 1; if (on) z.gs = (z.gs || 0) + 1; for (const k in p.gs || {}) z[k] = k === 'lg' ? Math.max(z[k] || 0, p.gs[k]) : (z[k] || 0) + p.gs[k]; } delete p.gi; }
+    for (const p of G.ros(t).concat(G.pss(t))) { const on = st.has(p); if (p.gs || on) { const z = g.pl ? (p.pst = p.pst || {}) : (p.st = p.st || {}); z.g = (z.g || 0) + 1; if (on) z.gs = (z.gs || 0) + 1; for (const k in p.gs || {}) z[k] = k === 'lg' ? Math.max(z[k] || 0, p.gs[k]) : (z[k] || 0) + p.gs[k]; G.glAdd(p, S.gr.l.length - 1, t === h); } delete p.gi; }
   }
 };
+// Every player's game log for the season. Each game is stored as a short piece of text (game number, h or a for home or away, then his numbers in the order below) so 15,000 stat lines barely grow the save.
+const GLD = ['tk', 'sk', 'in', 'pd', 'ff', 'dtd', 'rtd'], GLK = { QB: ['pc', 'pa', 'py', 'pt', 'pi', 'sa', 'ry', 'rt', 'fl'], RB: ['ra', 'ry', 'rt', 'rc', 'rey', 'ret', 'fl', 'rtd'], WR: ['tg', 'rc', 'rey', 'ret', 'ry', 'rt', 'fl', 'rtd'], TE: ['tg', 'rc', 'rey', 'ret', 'ry', 'rt', 'fl'], EDGE: GLD, DT: GLD, LB: GLD, CB: GLD, S: GLD, K: ['fgm', 'fga', 'lg', 'xm', 'xa'], P: ['pn', 'pyd', 'p20'] };
+G.glAdd = (p, i, home) => { const v = (GLK[p.pos] || []).map(k => (p.gs || {})[k] || '').join(',').replace(/,+$/, ''); p.gl = (p.gl ? p.gl + ';' : '') + i + (home ? 'h' : 'a') + v; };
+G.glog = p => { if (!p.gl || !S.gr || S.gr.y !== G.statY()) return []; return p.gl.split(';').map(x => { const m = /^(\d+)([ha])(.*)$/.exec(x), g = m && S.gr.l[m[1]]; if (!g) return null; const home = m[2] === 'h', v = m[3].split(','), s = {}; (GLK[p.pos] || []).forEach((k, j) => { s[k] = +v[j] || 0; }); return { w: g[0], home, t: home ? g[2] : g[1], o: home ? g[1] : g[2], us: home ? g[4] : g[3], th: home ? g[3] : g[4], s }; }).filter(Boolean); };
 G.top = (g, t) => { // box-score leaders
   const r = G.ros(t).concat(G.pss(t)).filter(p => p.gs), b = k => r.filter(p => p.gs[k]).sort((x, y) => y.gs[k] - x.gs[k]); return { pass: b('pa').slice(0, 1), rush: b('ry').slice(0, 2), rec: b('rey').slice(0, 3), def: r.filter(p => DEFP.includes(p.pos)).sort((x, y) => ((y.gs.sk || 0) * 3 + (y.gs.in || 0) * 4 + (y.gs.tk || 0) * .6 + (y.gs.ff || 0) * 2) - ((x.gs.sk || 0) * 3 + (x.gs.in || 0) * 4 + (x.gs.tk || 0) * .6 + (x.gs.ff || 0) * 2)).slice(0, 3) };
 };
