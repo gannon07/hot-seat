@@ -48,7 +48,7 @@ const open_ = h => {
   }
   k.innerHTML = `<button class="close" data-a="close" aria-label="Close">×</button>${h}`; if (!d.open) d.showModal(); k.scrollTop = 0;
 };
-A.close = () => { const b = UI.dlgR === playerDlg && UI.bk; UI.bk = null; UI.pl = null; UI.cc = 0; if (b) { const k = $('#dlg .sheet'); UI.dlgR = null; if (b.f) { b.f(); k.scrollTop = b.y; } else { k.innerHTML = b.h; k.scrollTop = b.y; } return; } $('#dlg').close(); render(); };
+A.close = () => { if (UI.dlgR === playerDlg && UI.plv && $('#dlg').open) return plvBack(); const b = UI.dlgR === playerDlg && UI.bk; UI.bk = null; UI.pl = null; UI.cc = 0; if (b) { const k = $('#dlg .sheet'); UI.dlgR = null; if (b.f) { b.f(); k.scrollTop = b.y; } else { k.innerHTML = b.h; k.scrollTop = b.y; } return; } $('#dlg').close(); render(); };
 const commit = () => { Save.later(); render(); };
 
 // iPhones zoom on a quick second tap even when the page asks them not to, mostly when the screen was redrawn between taps. Stop that tap's
