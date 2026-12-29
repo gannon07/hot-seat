@@ -134,7 +134,7 @@ function step(g) {
   if (g.hold) {                                                  // the last play ended in bounds and the clock is running: his chance to stop it
     if (g.clk <= 0 || !g.dr || g.pend) g.hold = 0; else { const u = g.usr, d = lead(g, u), mine = g.dn > 2 && (g.q === 2 || d === 0 && g.yl < 62), n = g.to[u];
       const how = d < 0 ? `you trail by ${-d}` : d ? `you lead by ${d}` : 'it is tied', then = !mine ? '' : g.dn === 3 ? ' One more stop and you should get the ball back.' : 117 - g.yl > 62 ? ' They will probably punt, so this is time for your offense.' : ' They will probably kick, so this is time for your offense to answer.';
-      g.wait = { type: 'decision', kind: 'late', title: 'Stop the clock?', text: `The clock is running at ${mmss(g.clk)}${g.q === 2 ? ' before halftime' : ''} and ${how}${d >= 0 && g.yl >= 62 ? ', but they are in field goal range' : ''}. They face ${g.dn}${G.th(g.dn)} and ${g.yl + g.dist >= 100 ? 'goal' : g.dist} at ${g.yl === 50 ? '' : 'the '}${spot(g)}.${then} You have ${n} timeout${n > 1 ? 's' : ''}${g.q === 2 ? ', and any you do not use are gone at halftime' : ''}.`, opts: [{ k: 'to', l: 'Use a timeout', h: `Saves about ${Math.round(g.hold)} seconds` }, { k: 'no', l: 'Let it run', h: g.hold >= g.clk ? 'The clock runs out' : `Next snap around ${mmss(g.clk - g.hold)}` }], def: !mine || g.dn === 4 || g.yl < 50 && g.dist >= 5 ? 'to' : 'no' }; return g.wait; }
+      g.wait = { type: 'decision', kind: 'late', title: 'Stop the clock?', text: `The clock is running at ${mmss(g.clk)}${g.q === 2 ? ' before halftime' : ''} and ${how}${d >= 0 && g.yl >= 62 ? ', but they are in field goal range' : ''}. They face ${g.dn}${G.th(g.dn)} and ${g.yl + g.dist >= 100 ? 'goal' : g.dist} at ${g.yl === 50 ? '' : 'the '}${spot(g)}.${then} You have ${n} timeout${n > 1 ? 's' : ''}${g.q === 2 ? ', and any you do not use are gone at halftime' : ''}.`, opts: [{ k: 'to', l: 'Use a timeout', h: `Saves about ${Math.round(g.hold)} seconds` }, { k: 'no', l: 'Let it run', h: g.hold >= g.clk ? 'The clock runs out' : `Next snap around ${mmss(g.clk - g.hold)}` }], def: !mine || (g.q === 2 ? halfTO(g, g.dn - 1, g.yl, g.dist) : tiedTO(g, g.dn - 1, g.yl)) >= .33 ? 'to' : 'no' }; return g.wait; }
   }
   if (g.clk > 0 && g.clk <= 120 && warnDue(g)) { g.w2 = g.q; return say(g, 'Two-minute warning.', { kind: 'q', big: 'note' }); }
   if (g.clk <= 0 && g.pend !== 'pat') { const e = quarter(g); if (e) return e; }
@@ -308,7 +308,13 @@ function flag(g, ran) {
 const sitFor = g => g.q === 4 && g.clk <= 120 && g.dr && lead(g, g.pos) <= 0 && lead(g, g.pos) >= -2 && g.yl >= 62;
 const sitPass = g => g.yl >= 72 ? g.clk > 90 ? .27 : .05 : g.yl >= 67 ? .37 : .5;
 // The defense answers with its timeouts to save time for one more drive. Share of chances taken, 2021 to 2026.
-const saveTO = (g, yl, diff) => { if (g.q !== 4 || diff > 0 || diff < -3 || g.clk > 180) return 0; const c = g.clk; if (diff === -3) return yl >= 67 && c <= 120 ? .25 : 0; return yl >= 62 ? c > 120 ? .3 : c > 25 ? .8 : .2 : yl >= 50 && c <= 120 ? .15 : 0; };
+// Before halftime the defense stops the clock to get the ball back, or to have time to answer a score. How often, from NFL play-by-play 2021 to 2026: by down just played (0 = it moved the chains),
+// then clock at the snap (25 seconds or less, to 1:10, to 2:06), then where the ball is now (inside the 20, to the 40, to the other 38, to the 20, red zone). Earlier than that it almost never happens, since the two-minute warning is coming.
+const HALF_TO = [[[0, 0, .01, 0, 0], [.05, .02, .01, .03, .15], [.06, .035, .035, .07, .36]], [[.17, .03, .02, .02, .03], [.35, .095, .025, .045, .24], [.36, .09, .07, .23, .58]], [[.23, .08, 0, 0, 0], [.84, .26, .14, .15, .29], [.66, .4, .18, .5, .72]], [[1, .64, .39, .14, .07], [.96, .87, .67, .59, .64], [.94, .78, .59, .58, .73]]];
+const halfTO = (g, dn, yl, left) => { const z = yl <= 20 ? 0 : yl <= 40 ? 1 : yl <= 62 ? 2 : yl <= 80 ? 3 : 4; if (g.q !== 2 || dn > 3 || g.clk > 240) return 0; if (g.clk > 126) return dn > 1 ? .035 : dn ? .012 : .004; return clamp(HALF_TO[dn][g.clk <= 25 ? 0 : g.clk <= 70 ? 1 : 2][z] * (dn !== 2 ? 1 : yl <= 62 ? left <= 3 ? .35 : left <= 7 ? .8 : 1.45 : left <= 3 ? .85 : left <= 7 ? .9 : 1.2), 0, 1); };
+// Late in a tied game, before they are in field goal range. Only about 180 real chances to go on, so these are rounded.
+const tiedTO = (g, dn, yl) => (g.q === 4 || g.q >= 5 && !g.pl) && g.clk <= 126 && yl < 62 ? [0, .12, .33, .75][dn] || 0 : 0;
+const saveTO = (g, yl, diff, dn, left) => { if (g.q === 2) return halfTO(g, dn, yl, left); if (diff === 0 && yl < 62) return tiedTO(g, dn, yl); if (g.q !== 4 || diff > 0 || diff < -3 || g.clk > 180) return 0; const c = g.clk; if (diff === -3) return yl >= 67 && c <= 120 ? .25 : 0; return yl >= 62 ? c > 120 ? .3 : c > 25 ? .8 : .2 : yl >= 50 && c <= 120 ? .15 : 0; };
 // receivers and tight ends run it now and then: about 1.5 receiver carries a game between the two teams (2023-25), fewer in short yardage or when killing the clock. A third of tight end carries are one-yard sneaks
 const WRUN = (g, df) => { const w = (g.dist <= 3 ? .02 : g.dist <= 6 ? .031 : g.dist <= 10 ? .04 : .028) * (g.dn === 3 ? .6 : 1) * (g.q === 4 && df > 0 && g.clk < 300 ? .5 : 1), x = G.r(); return x < w ? 'WR' : x < w + (g.dist <= 1 ? .024 : .0025) ? 'TE' : ''; };
 function play(g, go4) {
@@ -362,15 +368,15 @@ function play(g, go4) {
   let tm = stop ? G.ri(5, 8) : hurry ? diff < 0 && g.q >= 4 && g.clk <= 60 ? G.ri(11, 19) : G.ri(14, 23) : bleed || sit ? G.ri(41, 45) : O.fast ? G.ri(28, 37) : O.slow ? G.ri(39, 46) : G.ri(36, 45);
   let useTO = '';                                                // whose timeout stops the clock after this play. Only spent if the play leaves it running.
   const mineD = g.usr === op && g.watch && S.U.role === 'hc', soon = warnDue(g) && g.clk > 120 && g.clk < WARN_SOON;
-  if (!stop && !mineD && g.to[op] > 0 && !soon && (bleed && g.clk < 150 || !bleed && G.r() < saveTO(g, g.yl + y, diff))) { useTO = op; tm = 7; }
+  if (!stop && !mineD && g.to[op] > 0 && !soon && (bleed && g.clk < 150 || !bleed && G.r() < saveTO(g, g.yl + y, diff, y >= g.dist ? 0 : g.dn, g.dist - y))) { useTO = op; tm = 7; }
   else if (sit && !stop && g.clk - tm < 4) { if (g.to[t] > 0) { useTO = t; tm = Math.max(4, g.clk - 3); } else tm = Math.max(5, Math.min(tm, g.clk - 8)); }   // leave time for the kick
   if (hurry && g.to[t] > 0 && g.clk < 60 && !stop && !useTO) { useTO = t; tm = 7; }
   else if (hurry && !stop && g.clk > 7 && g.clk <= 24 && 117 - g.yl - y <= 60 && (g.q === 2 || diff <= 0 && diff >= -3) && G.r() < .8) tm = Math.min(tm, g.clk - 3);   // out of bounds or a spike to leave time for the kick
   // you are on defense and just stopped them on second or third down late in the half, or late in a tied game: you can save time for a drive of your own.
   // Facing a punt, an offense never stops the clock for you. It lets the play clock run down.
-  const stopped = mineD && !stop && !tov && g.dn > 1 && g.dn < 4 && y < g.dist && g.yl + y > 0 && g.to[op] > 0 && (g.q === 2 || diff === 0 && (g.q === 4 || g.q >= 5 && !g.pl)) && g.clk <= (g.dn === 3 ? 190 : 126), punts = stopped && !sit && g.dn === 3 && 117 - g.yl - y > 62;
-  if (punts) { useTO = ''; tm = G.ri(37, 43); }
-  const lateD = stopped && useTO !== t;
+  const held = !stop && !tov && !loose && g.dn > 1 && g.dn < 4 && y < g.dist && g.yl + y > 0 && (g.q === 2 || diff === 0 && (g.q === 4 || g.q >= 5 && !g.pl)) && g.clk <= (g.dn === 3 ? 190 : 126);
+  if (held && !sit && g.dn === 3 && 117 - g.yl - y > 62 && useTO !== op) { useTO = ''; tm = G.ri(37, 43); }
+  const lateD = held && mineD && g.to[op] > 0 && useTO !== t;
   if (kind !== 'int') { T.yds += y; if (g.dr) g.dr.yds += y; }
   injure(g, u, v);
   if (tov) {
