@@ -152,7 +152,7 @@
     ch('Keep the rotation',
       o(3, "{qb} stays upright, and he is grateful in a way that he keeps from {pl}.", { prepO: 1, p: { morale: -4, trust: -2 } })));
 
-  OC('oc2_hurt_lineman', { subj: 'injured', scene: 'medical', w: 3.5, cd: 12, cond: c => is(c, 'OT', 'OG', 'C') },
+  OC('oc2_hurt_lineman', { subj: 'hurtNew', scene: 'medical', w: 3.5, cd: 12, cond: c => is(c, 'OT', 'OG', 'C') },
     'A hole in the wall',
     "{p} is out and the man behind him is a career backup with good manners. The line coach thinks he can hold up with help. The head coach would like to know, before the {opp} game, what help means and who is not doing something else because of it.",
     ch('Chip with the tight end',
@@ -164,7 +164,7 @@
       o(c => up(c.m.culture), "He hears that there is no plan to hide him. He plays practice like a man who has been introduced properly for once.", { prepO: 2, culture: 3 }),
       o(2, "He is overwhelmed by Wednesday lunchtime. The good manners extend to the pass rusher.", { prepO: -3, injRisk: 0.25, staff: -1 })));
 
-  OC('oc2_hurt_target', { subj: 'injured', scene: 'film', w: 3.5, cd: 12, cond: c => is(c, 'WR', 'TE') },
+  OC('oc2_hurt_target', { subj: 'hurtNew', scene: 'film', w: 3.5, cd: 12, cond: c => is(c, 'WR', 'TE') },
     'His catches have to go somewhere',
     "{p} is hurt, and he takes about a quarter of the passing game with him to the training room. Three players think they know who gets those throws. You have until tomorrow's install to disappoint two of them.",
     ch('Give it all to one man',
@@ -176,7 +176,7 @@
       o(3, "The line has been asking since August. The head coach stops by just to look at the sheet and nod.", { staff: 4, prepO: 1, fans: -2 }),
       o(c => dn(c.coach.off), "The {opp} will notice who is missing too, and there will be eight men waiting.", { staff: 3, prepO: -2 })));
 
-  OC('oc2_hurt_qb', { subj: 'injured', scene: 'practice', w: 5, cd: 10, cond: c => c.p.pos === 'QB' },
+  OC('oc2_hurt_qb', { subj: 'hurtNew', scene: 'practice', w: 5, cd: 10, cond: c => c.p.pos === 'QB' },
     'The other quarterback',
     "{p} is out. The backup has run your offense for months in rooms with nobody rushing him. The head coach wants to know if you are changing the system for the backup or the backup for the system, and the answer changes who is awake tonight.",
     ch('Build it around the backup',
@@ -507,7 +507,7 @@
       o(3, "The ends crash on every keeper to give him something to consider. It is loud and mostly legal.", { prepD: 2, morale: 2, injRisk: 0.15 }),
       o(1, "Two flags in one practice period, from your own referee. The head coach looks over his glasses at you.", { prepD: -1, staff: -3 })));
 
-  DC('dc2_hurt_db', { subj: 'injured', scene: 'medical', w: 3.5, cd: 12, cond: c => is(c, 'CB', 'S') },
+  DC('dc2_hurt_db', { subj: 'hurtNew', scene: 'medical', w: 3.5, cd: 12, cond: c => is(c, 'CB', 'S') },
     'A name they will circle',
     "{p} is out, and the {opp} will have his replacement circled by Tuesday night. The replacement knows. He has asked for extra film, extra reps and, in a roundabout way, extra safeties.",
     ch('Roll coverage to him',
@@ -519,7 +519,7 @@
       o(1.5, "You drop a hidden man under every route he covers. The scout team throws it straight to the hidden man for two days running.", { prepD: 4, xp: { def: 1 } }),
       o(2, "Nobody told the replacement he was bait. He works it out from the angles.", { prepD: 1, morale: -3 })));
 
-  DC('dc2_hurt_front', { subj: 'injured', scene: 'medical', w: 3.5, cd: 12, cond: c => is(c, 'EDGE', 'DT', 'LB') },
+  DC('dc2_hurt_front', { subj: 'hurtNew', scene: 'medical', w: 3.5, cd: 12, cond: c => is(c, 'EDGE', 'DT', 'LB') },
     'Thinner up front',
     "{p} is out for a while and the front seven has lost the man everybody else was built around. The line coach wants to rotate six players for his job. The head coach would like to see one of them actually do it.",
     ch('Rotate by situation',

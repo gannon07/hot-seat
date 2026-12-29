@@ -469,7 +469,7 @@ EVENTS.push(
    C('"We had other chances to win."',
      o(3,"The adults approve. The receiver, who still has the bruise, thought you might say more.",{culture:2,morale:-2,media:2}))
   ]},
-{ id:'injury_report', cat:'media', when:['week','playoffs'], subj:'injured', roles:['hc'], w:1, cd:20, scene:'press',
+{ id:'injury_report', cat:'media', when:['week','playoffs'], subj:'hurtShort', roles:['hc'], w:1, cd:20, scene:'press',
   title:'How bad is it?',
   text:"Reporters noticed {p} was not at practice, and the {opp} noticed the reporters noticing. You are required to file a report. You are not required to be interesting about it.",
   choices:[

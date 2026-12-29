@@ -501,7 +501,9 @@ G.deskFix = () => {
   for (const e of S.inbox || []) { if (e.done || !e.pi || e.co) continue; const p = S.P[e.pi], end = (x, k) => { e.done = 1; e.auto = 1; e.k = k; e.res = { x, d: [] }; }, nm = p ? p.n : 'He';
     if (e.id === '_ps') { if (p && p.t === u && p.ps) { e.x = e.x.replace(/ You are at 53, so .*$/, '') + (full ? ' You are at 53, so someone would have to go.' : ''); e.o[0] = full ? 'Move him up and choose who goes' : 'Move him up to the 53'; if (!full) e.cut = 0; continue; }
       S.psL = (S.psL || []).filter(z => z.i !== e.pi); if (p && p.t === u) { p.mor = clamp(p.mor + 12, 0, 100); end(`You already moved ${nm} up to your 53, so he turned the ${S.T[e.by].nick} down.`, 0); } else end(`${nm} is no longer on your practice squad, so there is nothing to answer.`, 1); }
-    else if ((!p || p.t !== u) && (EVENTS.find(z => z.id === e.id) || {}).subj !== 'wire') end(`${nm} is no longer on your team, so this one is settled.`, 0); }
+    else if ((!p || p.t !== u) && (EVENTS.find(z => z.id === e.id) || {}).subj !== 'wire') end(`${nm} is no longer on your team, so this one is settled.`, 0);
+    else if (e.id === 'injury_report' && (p.ir || !p.inj)) end(p.ir ? `${nm} is on injured reserve, so everyone already knows he is out.` : `${nm} is healthy again, so there is nothing to report.`, 0);
+    else if (/^fb_injury_return/.test(e.id) && (!p.inj || G.backAt(p).over)) end(p.inj ? `${nm} is out for the season, so there is no return to plan.` : `${nm} is healthy again, so this one is settled.`, 0); }
 };
 G.psAns = (e, k) => {
   const u = G.ut(), p = S.P[e.pi]; if (!p || !p.ps || p.t !== u) return { x: 'He is no longer on your practice squad, so there is nothing to answer.', d: [] };

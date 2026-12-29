@@ -42,6 +42,9 @@ const ga = (c, k) => c.gh.length ? sum(c.gh, g => g[k] || 0) / c.gh.length : 0, 
 const R = (id, cond, o = {}) => { const e = EVENTS.find(z => z.id === id); if (!e) { console.warn('no event', id); return; } e.rule = cond; if (o.text) e.text = o.text; if (o.t) e.trig = o.t; };
 G.eventRules = () => {
   const N = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'], nm = n => N[n] || String(n), Cap = s => s[0].toUpperCase() + s.slice(1);
+  // injuries: only a fresh one leaves a new hole, only a short one leaves a question, and nobody rehabs for a season that is already over for him
+  R('injury_report', c => G.hurtShort(S.P[c.p.i])); R('fb_injury_return', c => G.inRehab(S.P[c.p.i])); R('fb_injury_return_pushed', c => { const p = S.P[c.p.i]; return p && p.inj > 0 && !G.backAt(p).over; });
+  for (const id of ['oc2_hurt_lineman', 'oc2_hurt_qb', 'dc2_hurt_db', 'dc2_hurt_front']) R(id, c => G.hurtNew(S.P[c.p.i]) && (id !== 'dc2_hurt_front' || S.P[c.p.i].inj >= 2));
   // players
   for (const id of ['fb_bench_slump', 'slump_question', 'lk_slump_talk', 'h2_captain_slump']) R(id, c => c.pf.bad, { t: 2.5 });
   R('fb_kicker_slump', c => c.pf.bad || c.pf.low, { t: 2 }); R('fb_rb_workload', c => c.pf.n >= 4 && G.pavg(c.pf.all, 'ra') + G.pavg(c.pf.all, 'rc') >= 17);
@@ -49,7 +52,7 @@ G.eventRules = () => {
   R('lk_edge_sacks', c => c.pf.played && !c.pf.s.sk); R('lk_busted_coverage', c => c.g && c.g.olp >= 25); R('oc2_te_routes', c => c.pf.n >= 3 && G.pavg(c.pf.l3, 'tg') <= 3.4);
   R('oc2_drops', c => c.g && (c.g.drop || {})[c.p.i] >= 2, { t: 3, text: c => `{p} dropped ${nm(c.g.drop[c.p.i])} on Sunday, and he can tell you what each one would have been worth. He has caught several hundred balls from the machine since. {qb} still trusts him, though he paused before he said so.` });
   R('oc2_ball_out', c => c.pf.played && (c.pf.s.fl >= 1 || sum(c.pf.l3, s => s.fl || 0) >= 2), { t: 3, text: c => `{p} ${sum(c.pf.l3, s => s.fl || 0) >= 2 ? 'has lost the ball ' + nm(sum(c.pf.l3, s => s.fl || 0)) + ' times in recent weeks' : 'lost a fumble on Sunday'}. The head coach has a rule about this which he brought from three jobs ago: you fumble, you sit. You need the yards {pl} gets when he does not fumble.` });
-  R('oc2_qb_takes_hits', c => c.pf.played && c.pf.s.ry >= 8); R('oc2_hurt_target', c => c.pf.n >= 2 && G.pavg(c.pf.all, 'tg') >= 5); R('oc2_doubled_star', c => c.pf.n >= 2 && !c.pf.bad); R('dc2_picked_on', c => c.g && c.g.opy >= 240 && c.pf.played);
+  R('oc2_qb_takes_hits', c => c.pf.played && c.pf.s.ry >= 8); R('oc2_hurt_target', c => G.hurtNew(S.P[c.p.i]) && c.pf.n >= 2 && G.pavg(c.pf.all, 'tg') >= 5); R('oc2_doubled_star', c => c.pf.n >= 2 && !c.pf.bad); R('dc2_picked_on', c => c.g && c.g.opy >= 240 && c.pf.played);
   R('dc2_gambler', c => c.pf.played && (c.pf.s.in >= 1 || c.pf.s.dtd >= 1), { t: 2.5 }); R('dc2_grabby_corner', c => c.g && c.g.dpi >= 2, { text: "Your secondary was flagged more than once for grabbing on Sunday, and on film {p} got away with two more. He covers better than anyone you have, and part of how he does it is a fistful of jersey. The league will be sending the clips to the officials." });
   R('h2_rookie_burned', c => c.pf.played && (['CB', 'S'].includes(c.p.pos) ? c.g && c.g.olp >= 30 : (c.pf.s.fl || 0) + (c.pf.s.pi || 0) >= 1 || c.pf.low)); R('h2_star_returner', c => c.gh.length >= 3 && Math.max(...c.gh.slice(-3).map(g => g.ret)) < 34); R('h2_bench_celebrates', c => !c.pf.played || !c.pf.line);
   const mark = c => { const s = c.p.st || {}; return (s.py || 0) >= 3900 || (s.ry || 0) >= 1200 && c.p.pos === 'RB' || (s.rey || 0) >= 1250 || (s.sk || 0) >= 12 || (s.in || 0) >= 7; }; R('h2_milestone', mark); R('m2_coord_record_chase', mark);

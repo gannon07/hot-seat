@@ -114,7 +114,7 @@
       ]
     },
     {
-      id: 'fb_injury_return', cat: 'football', when: ['week', 'playoffs'], roles: HC, w: 2.5, cd: 12, subj: 'injured', scene: 'medical',
+      id: 'fb_injury_return', cat: 'football', when: ['week', 'playoffs'], roles: HC, w: 2.5, cd: 12, subj: 'rehab', scene: 'medical',
       cond: c => c.p.ovr >= 72,
       title: 'The rehab calendar',
       text: c => `{p} is ahead of schedule and wants to be further ahead of it. ` +
