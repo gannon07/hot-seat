@@ -132,7 +132,9 @@ function step(g) {
   if (g.over) return { type: 'end' };
   if (g.wait) return g.wait;
   if (g.hold) {                                                  // the last play ended in bounds and the clock is running: his chance to stop it
-    if (g.clk <= 0 || !g.dr || g.pend) g.hold = 0; else { const u = g.usr; g.wait = { type: 'decision', kind: 'late', title: 'Stop the clock?', text: `The clock is running at ${mmss(g.clk)} and ${lead(g, u) < 0 ? `you trail by ${-lead(g, u)}` : `${lead(g, u) ? `you lead by ${lead(g, u)}` : 'it is tied'}, but they are in field goal range`}. They face ${g.dn}${G.th(g.dn)} and ${g.yl + g.dist >= 100 ? 'goal' : g.dist}. You have ${g.to[u]} timeout${g.to[u] > 1 ? 's' : ''}.`, opts: [{ k: 'to', l: 'Use a timeout', h: `Saves about ${Math.round(g.hold)} seconds` }, { k: 'no', l: 'Let it run', h: `Next snap around ${mmss(g.clk - g.hold)}` }], def: 'to' }; return g.wait; }
+    if (g.clk <= 0 || !g.dr || g.pend) g.hold = 0; else { const u = g.usr, d = lead(g, u), mine = g.dn > 2 && (g.q === 2 || d === 0 && g.yl < 62), n = g.to[u];
+      const how = d < 0 ? `you trail by ${-d}` : d ? `you lead by ${d}` : 'it is tied', then = !mine ? '' : g.dn === 3 ? ' One more stop and you should get the ball back.' : 117 - g.yl > 62 ? ' They will probably punt, so this is time for your offense.' : ' They will probably kick, so this is time for your offense to answer.';
+      g.wait = { type: 'decision', kind: 'late', title: 'Stop the clock?', text: `The clock is running at ${mmss(g.clk)}${g.q === 2 ? ' before halftime' : ''} and ${how}${d >= 0 && g.yl >= 62 ? ', but they are in field goal range' : ''}. They face ${g.dn}${G.th(g.dn)} and ${g.yl + g.dist >= 100 ? 'goal' : g.dist} at ${g.yl === 50 ? '' : 'the '}${spot(g)}.${then} You have ${n} timeout${n > 1 ? 's' : ''}${g.q === 2 ? ', and any you do not use are gone at halftime' : ''}.`, opts: [{ k: 'to', l: 'Use a timeout', h: `Saves about ${Math.round(g.hold)} seconds` }, { k: 'no', l: 'Let it run', h: g.hold >= g.clk ? 'The clock runs out' : `Next snap around ${mmss(g.clk - g.hold)}` }], def: !mine || g.dn === 4 || g.yl < 50 && g.dist >= 5 ? 'to' : 'no' }; return g.wait; }
   }
   if (g.clk > 0 && g.clk <= 120 && warnDue(g)) { g.w2 = g.q; return say(g, 'Two-minute warning.', { kind: 'q', big: 'note' }); }
   if (g.clk <= 0 && g.pend !== 'pat') { const e = quarter(g); if (e) return e; }
@@ -273,7 +275,7 @@ function decide(g, k, auto) {
   if (w.kind === 'two') return patDo(g, k === 'two');
   if (w.kind === 'fourth') { const go = k === 'go'; if (!auto) { S.U.gd.n++; if (k === w.def || (go && w.conv > .5)) S.U.gd.ok++; } return fourthDo(g, k); }
   if (w.kind === 'onside') return k === 'on' ? onside(g, u) : kickoff(g, u);
-  if (w.kind === 'late') { const h = g.hold; g.hold = 0; if (k === 'to') { g.oto = ''; g.to[u]--; return say(g, `${S.T[u].nick} use a timeout.`, { kind: 'q' }); } runoff(g, h); if (g.oto && g.to[g.oto] > 0) { const z = g.oto; g.oto = ''; g.to[z]--; return say(g, `${S.T[z].nick} use a timeout.`, { kind: 'q' }); } return step(g); }
+  if (w.kind === 'late') { const h = g.hold; g.hold = 0; if (k === 'to') { g.oto = ''; g.run = false; g.to[u]--; return say(g, `${S.T[u].nick} use a timeout.`, { kind: 'q' }); } runoff(g, h); if (g.oto && g.to[g.oto] > 0) { const z = g.oto; g.oto = ''; g.to[z]--; return say(g, `${S.T[z].nick} use a timeout.`, { kind: 'q' }); } return step(g); }
   const at = S.U.at; let txt = '';
   if (k === 'o_run') { const fit = s.u.rb + s.u.rush - g.S[opp(g, u)].u.rs * 2; s.bo += fit > 0 ? 1.1 : -.4; s.adjP = -.12; txt = fit > 0 ? 'The line takes over the plan. They look ready for it.' : 'The staff leans on the run. The front is still winning up there.'; }
   if (k === 'o_pass') { const fit = s.u.q + s.u.recv - g.S[opp(g, u)].u.cv * 2; s.bo += fit > 0 ? 1.1 : -.4; s.adjP = .1; txt = fit > 0 ? 'You hand your quarterback the keys for the second half.' : 'You open it up, and hope the coverage tires first.'; }
@@ -364,6 +366,11 @@ function play(g, go4) {
   else if (sit && !stop && g.clk - tm < 4) { if (g.to[t] > 0) { useTO = t; tm = Math.max(4, g.clk - 3); } else tm = Math.max(5, Math.min(tm, g.clk - 8)); }   // leave time for the kick
   if (hurry && g.to[t] > 0 && g.clk < 60 && !stop && !useTO) { useTO = t; tm = 7; }
   else if (hurry && !stop && g.clk > 7 && g.clk <= 24 && 117 - g.yl - y <= 60 && (g.q === 2 || diff <= 0 && diff >= -3) && G.r() < .8) tm = Math.min(tm, g.clk - 3);   // out of bounds or a spike to leave time for the kick
+  // you are on defense and just stopped them on second or third down late in the half, or late in a tied game: you can save time for a drive of your own.
+  // Facing a punt, an offense never stops the clock for you. It lets the play clock run down.
+  const stopped = mineD && !stop && !tov && g.dn > 1 && g.dn < 4 && y < g.dist && g.yl + y > 0 && g.to[op] > 0 && (g.q === 2 || diff === 0 && (g.q === 4 || g.q >= 5 && !g.pl)) && g.clk <= (g.dn === 3 ? 190 : 126), punts = stopped && !sit && g.dn === 3 && 117 - g.yl - y > 62;
+  if (punts) { useTO = ''; tm = G.ri(37, 43); }
+  const lateD = stopped && useTO !== t;
   if (kind !== 'int') { T.yds += y; if (g.dr) g.dr.yds += y; }
   injure(g, u, v);
   if (tov) {
@@ -373,7 +380,7 @@ function play(g, go4) {
     if (kind === 'pass') { sa(u.qb, 'pt'); } score(g, t, 6); runoff(g, 7); if (scp) sa(scp, kind === 'pass' ? 'ret' : 'rt'); T.fd++; g.yl = 100; g.pend = 'pat'; const ev = say(g, txt.replace(/\.$/, '') + '. Touchdown!', { ...e0, big: 'td', sd: scp ? `${scp.n} ${100 - e0.from}-yard ${kind === 'pass' ? `catch from ${u.qb.n}` : 'run'}` : '' }); return ev;
   }
   if (g.yl + y <= 0) { score(g, op, 2); endDrive(g, 'Safety'); g.pend = { fk: t }; runoff(g, 8); return say(g, txt + ' Safety!', { ...e0, big: 'int' }); }
-  g.yl += y; const live = stop ? tm : Math.min(tm, G.ri(5, 7)), ask = !stop && g.q === 4 && g.usr === op && g.watch && S.U.role === 'hc' && (diff > 0 && diff <= 16 && g.clk - live < 240 || diff <= 0 && diff >= -2 && g.yl >= 62 && g.clk - live <= 120) && g.to[op] > 0 && g.clk - live > 5; let hold = 0;
+  g.yl += y; const live = stop ? tm : Math.min(tm, G.ri(5, 7)), ask = !stop && (g.q === 4 || lateD) && g.usr === op && g.watch && S.U.role === 'hc' && (diff > 0 && diff <= 16 && g.clk - live < 240 || diff <= 0 && diff >= -2 && g.yl >= 62 && g.clk - live <= 120 || lateD && g.clk - live > 12) && g.to[op] > 0 && g.clk - live > 5; let hold = 0;
   if (ask) { runoff(g, live); hold = tm - live; if (g.clk > 120 && warnDue(g)) hold = Math.min(hold, g.clk - 120); hold = Math.min(hold, g.clk); if (g.clk <= 120 && warnDue(g)) hold = 0; if (hold < 8) { runoff(g, hold); hold = 0; } } else runoff(g, tm, live);
   g.oto = ''; if (useTO && !(g.dn === 4 && y < g.dist) && g.clk > 0) { if (hold) g.oto = useTO; else { g.to[useTO]--; txt += ` ${S.T[useTO].nick} use a timeout.`; } }
   g.run = !stop && tm > 9;
