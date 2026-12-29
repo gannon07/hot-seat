@@ -80,8 +80,9 @@ const scSum = (l, a, h, lk) => { let q = 0; return l.map(s => { const hd = s[0] 
 // every play of the game, newest first, with a button for each quarter played so far
 const qOf = p => Math.min(p.q, 5), QN = ['', 'First quarter', 'Second quarter', 'Third quarter', 'Fourth quarter', 'Overtime'];
 const playList = g => {
-  const qs = [...new Set(g.log.map(qOf))], f = qs.includes(GM.qf) ? GM.qf : 0, l = g.log.filter(p => !f || qOf(p) === f).reverse(); let q = 0;
-  return `${qs.length > 1 ? `<div class="pbq" role="group" aria-label="Show plays from">${[0, ...qs].map(k => `<button data-a="gqf" data-x="${k}" aria-pressed="${f === k}">${k ? k > 4 ? 'OT' : 'Q' + k : 'All'}</button>`).join('')}</div>` : ''}<div class="pbp card" data-q="${f}">${l.map(p => { const k = qOf(p), hd = !f && k !== q ? `<h4>${QN[k]}</h4>` : ''; q = k; return `${hd}<div class="${p.big || ''}"><time>${p.q > 4 ? 'OT' : 'Q' + p.q} ${p.clk}</time><span>${playTag(p)}${esc(p.txt)}</span></div>`; }).join('')}</div>`;
+  // the quarter buttons sit in the list's own top line from kickoff on, so nothing moves when a quarter starts
+  const qs = [...new Set([1, ...g.log.map(qOf)])], f = qs.includes(GM.qf) ? GM.qf : 0, l = g.log.filter(p => !f || qOf(p) === f).reverse(); let q = l.length ? qOf(l[0]) : 0;
+  return `<div class="pbp card" data-q="${f}"><nav class="pbq" aria-label="Show plays from">${[0, ...qs].map(k => `<button data-a="gqf" data-x="${k}" aria-pressed="${f === k}">${k ? k > 4 ? 'OT' : 'Q' + k : 'All'}</button>`).join('')}</nav>${l.map(p => { const k = qOf(p), hd = k !== q ? `<h4>${QN[k]}</h4>` : ''; q = k; return `${hd}<div class="${p.big || ''}"><time>${p.q > 4 ? 'OT' : 'Q' + p.q} ${p.clk}</time><span>${playTag(p)}${esc(p.txt)}</span></div>`; }).join('')}</div>`;
 };
 A.gqf = k => { GM.qf = +k; paintG(); };
 function paintG() {
