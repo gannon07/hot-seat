@@ -1,0 +1,160 @@
+// Events that react to what just happened. Every one has a rule in its cond, so it only shows when it is true. Same schema as the other event files.
+(function () {
+  const o = (w, text, fx) => ({ w, text, fx: fx || {} }), ch = (label, ...out) => ({ label, out }), up = v => .5 + Math.max(0, Math.min(100, v == null ? 50 : v)) / 25, tr = (c, t) => !!(c.p && c.p.traits.includes(t));
+  const HC = ['hc'], HO = ['hc', 'oc'], HD = ['hc', 'dc'], W = ['week', 'playoffs'], s = c => c.pf.s, td = n => n > 1 ? `${q(n)} touchdowns` : 'a touchdown', q = n => ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n);
+  const half = n => n % 1 ? `${Math.floor(n)} and a half` : q(n);
+  EVENTS.push(
+    { id: 'rx_big_back', cat: 'football', when: W, roles: HO, w: 3, rx: 1, trig: 4, cd: 34, subj: 'bigO', scene: 'film', cond: c => c.p.pos === 'RB',
+      title: 'The day he had',
+      text: c => `{p} ran for ${s(c).ry} yards${s(c).rt ? ' and ' + td(s(c).rt) : ''} on Sunday, and the line has asked for the film to be shown twice. The {opp} have seen it too. Your {pos} coach wants to know whether you are feeding him again or using him as the best decoy in the league.`,
+      choices: [
+        ch('Feed him again',
+          o(3, "He gets the first six calls on the script and does not ask for a breather once. The line walks taller all week.", { p: { morale: 4, form: 1, formW: 2 }, prepO: 2, fatigue: 2 }),
+          o(1, "The {opp} spend their whole week on him, which is a compliment with eight men in the box.", { p: { morale: 3 }, prepO: -1 })),
+        ch('Build the play-action off him',
+          o(3, "Every fake looks like last Sunday. {qb} throws to people who are standing by themselves.", { prepO: 3, xp: { off: 1 } }),
+          o(1, "The fakes are lovely, and the protection needs half a second more than it has.", { prepO: -1 })),
+        ch('Give his legs a light week',
+          o(3, "He sleeps, he stretches, and by Friday he is bouncing on his toes. The trainer sends you a thumbs up, which she never does.", { p: { trust: 3, form: 1, formW: 2 }, injRisk: -.12, fatigue: -3 }),
+          o(c => tr(c, 'Competitor') || tr(c, 'Ironman') ? 3 : 1, "He does not want a light week. He stands next to you during team drills with his helmet on, breathing.", { p: { morale: -2 }, injRisk: -.12 }))
+      ] },
+    { id: 'rx_big_catch', cat: 'football', when: W, roles: HO, w: 3, rx: 1, trig: 4, cd: 34, subj: 'bigO', scene: 'practice', cond: c => ['WR', 'TE'].includes(c.p.pos),
+      title: 'Everybody saw it',
+      text: c => `{p} caught ${q(s(c).rc)} for ${s(c).rey} yards${s(c).ret ? ' and ' + td(s(c).ret) : ''}. The {opp} will have a second man near him by the coin toss. The other receivers have been very happy for him, for about a day.`,
+      choices: [
+        ch('Move him around',
+          o(3, "Slot, backfield, both sides. The {opp} will need a map to double him, and he likes being the one who is hard to find.", { p: { morale: 3 }, prepO: 3 }),
+          o(1, "He knows one spot cold and three spots warm. Twice this week he lines up on top of a teammate.", { prepO: -1 })),
+        ch('Go to the others while they watch him',
+          o(3, "The rest of the group runs its routes like men who expect the ball, which is most of the job.", { morale: 2, prepO: 2 }),
+          o(c => tr(c, 'Wants the ball') ? 4 : 1, "He nods when you explain it. Then he asks how long the plan lasts.", { p: { morale: -4, trust: -2 }, prepO: 2 })),
+        ch('Tell him to do it again',
+          o(2, "He laughs, then stays an hour late with {qb} to work on how.", { p: { morale: 4, trust: 2, form: 1, formW: 2 } }),
+          o(1, "He presses all week. On Friday he drops one with nobody near him and stares at his gloves.", { p: { form: -1, formW: 2 } }))
+      ] },
+    { id: 'rx_big_qb', cat: 'media', when: W, roles: HO, w: 3, rx: 1, trig: 4, cd: 34, subj: 'bigO', scene: 'press', cond: c => c.p.pos === 'QB',
+      title: 'The word they want to use',
+      text: c => `{p} threw for ${s(c).py} yards and ${td(s(c).pt)}, and the room has one question, asked nine ways. They would like you to say "best in the league." They have already typed it.`,
+      choices: [
+        ch('Say it',
+          o(2, "He hears it before you are out of the room. He pretends he did not, badly.", { p: { morale: 5, trust: 4 }, media: 2, fans: 2 }),
+          o(1, "It is on the {opp} bulletin board by dinner, in a large font.", { p: { morale: 4, trust: 3 }, fans: 2, prepO: -1 })),
+        ch('Credit the five men in front of him',
+          o(3, "The line has the clip playing on a loop. The quarterback, who is not a fool, bought them lunch first.", { morale: 3, culture: 2 }),
+          o(1, "You name all five. You also mispronounce one of them, and you will be hearing about it until spring.", { morale: 2, media: 1 })),
+        ch('Bring up the throws he missed',
+          o(c => c.p.trust >= 60 ? 3 : 1, "He had the same three circled. The two of you spend an hour on them and he is better by Friday.", { p: { form: 1, formW: 3 }, xp: { off: 1 } }),
+          o(1, "It was a fair point, made to the wrong people. He says it is fine in the voice people use when it is not.", { p: { trust: -4 }, media: -1 }))
+      ] },
+    { id: 'rx_big_def', cat: 'football', when: W, roles: HD, w: 3, rx: 1, trig: 4, cd: 34, subj: 'bigD', scene: 'film',
+      title: 'One man wrecking it',
+      text: c => `{p} had ${[s(c).sk >= 2 ? half(s(c).sk) + ' sacks' : '', s(c).in ? s(c).in > 1 ? q(s(c).in) + ' interceptions' : 'an interception' : '', s(c).dtd ? 'a touchdown of his own' : ''].filter(Boolean).join(' and ')} on Sunday. The {opp} coaches are up late because of him. He would like to know if he can have more freedom, and he has picked a good week to ask.`,
+      choices: [
+        ch('Let him hunt',
+          o(3, "He lines up in four places and enjoys all of them. The scout team has started flinching.", { p: { morale: 5, form: 1, formW: 2 }, prepD: 2 }),
+          o(1, "He is wherever he wants to be, and twice a period the space he left is where the ball goes.", { p: { morale: 4 }, prepD: -2 })),
+        ch('Use him as bait',
+          o(3, "They will slide everything toward him. You spend Thursday teaching the man on the other side what to do with that.", { prepD: 3, xp: { def: 1 } }),
+          o(1, "The man on the other side has never been given this much room, and he is a little overwhelmed by it.", { prepD: 1 })),
+        ch('Same job, same rules',
+          o(2, "He shrugs and does the same job. Your younger players notice that nobody got a new rule book for one good day.", { culture: 3 }),
+          o(1, "He does the job. He does it without the grin.", { culture: 2, p: { morale: -3 } }))
+      ] },
+    { id: 'rx_hot_run', cat: 'locker', when: W, w: 2, rx: 1, trig: 2.5, cd: 40, subj: 'hot', scene: 'locker', cond: c => c.pf.n >= 3,
+      title: 'He cannot miss',
+      text: "{p} has strung together about as good a few weeks as he has ever had, and nobody will sit in his chair in case that is what is doing it. His position coach wants to push for more while it lasts. The trainer wants everyone to stop touching him.",
+      choices: [
+        ch('Put more on his plate',
+          o(3, "He eats it. By Friday he is correcting the coach on a detail, and he is right.", { p: { form: 1, formW: 3, morale: 3, dev: 1 } }),
+          o(1, "The extra work is one thing too many, and for the first time in weeks he looks like he is thinking.", { p: { form: -1, formW: 2 } })),
+        ch('Change nothing at all',
+          o(3, "Same drills, same meals, same seat. He keeps rolling, and the equipment staff has roped off the chair.", { p: { form: 1, formW: 3 }, morale: 1 }),
+          o(1, "Nothing changes, including the part where the rest of the league studies him.", {})),
+        ch('Have him show the young ones how',
+          o(2, "He runs a ten-minute session after practice, and eleven people stay for forty.", { devAll: 1, culture: 2, p: { trust: 2 } }),
+          o(1, "He is a wonderful player and a terrible explainer. \"You just do it,\" he says, and does it.", { morale: 1 }))
+      ] },
+    { id: 'rx_ground', cat: 'football', when: W, roles: HO, w: 2.5, rx: 1, trig: 3, cd: 40, scene: 'practice', cond: c => c.g && c.g.ry >= 175,
+      title: 'Bullies for a day',
+      text: c => `You ran for ${c.g.ry} yards as a team. The offensive line has come to practice in cut-off sleeves, in unison, and would like to discuss the call sheet for the {opp}.`,
+      choices: [
+        ch('Run it until they stop it',
+          o(3, "The line has never been so attentive in a meeting. One of them takes notes, and the others check on him.", { morale: 2, prepO: 2, culture: 1 }),
+          o(1, "The {opp} are built to stop exactly this, as their film explains to you slowly.", { morale: 2, prepO: -1 })),
+        ch('Throw while they brace for it',
+          o(3, "Eight men near the line leaves a lot of grass behind them. {qb} has been smiling at the grass.", { prepO: 3 }),
+          o(1, "The line feels a little used. The sleeves come back.", { prepO: 2, morale: -1 })),
+        ch('Buy the line dinner',
+          o(3, "The bill is a document. It is the best money you spend all year.", { morale: 3, culture: 2 }))
+      ] },
+    { id: 'rx_giveaways', cat: 'football', when: W, roles: HO, w: 2.5, rx: 1, trig: 3, cd: 40, scene: 'film', cond: c => c.g && c.g.to >= 3,
+      title: 'Loose with it',
+      text: c => `You gave the ball away ${q(c.g.to)} times on Sunday${c.lastWin ? ' and won anyway, which your staff has asked you not to describe as a strategy' : ', and there is not much else to say about the game'}. The assistants want to hand out footballs to be carried around the building all week.`,
+      choices: [
+        ch('Hand out the footballs',
+          o(3, "Men carry them to lunch, to the dentist, to a parent-teacher night. Nobody loses one. It is silly and it works.", { culture: 2, prepO: 2 }),
+          o(1, "A linebacker spends the week punching them loose in the hallway. Two are still missing.", { morale: 2 })),
+        ch('Rip and strip, every drill',
+          o(3, "It is an unpleasant week to be a ball carrier. By Friday nobody can get it away from them.", { prepO: 3, morale: -1, fatigue: 2 }),
+          o(1, "The ball is safe. A finger is not, and practice stops while it is taped.", { prepO: 1, injRisk: .08 })),
+        ch('Tell them to play loose',
+          o(c => up(c.m.morale), "You say it happened, and you say it once. Their shoulders come down.", { morale: 2, prepO: 1 }),
+          o(1, "They play loose. It is the thing you were trying to fix.", { prepO: -2 }))
+      ] },
+    { id: 'rx_rout', cat: 'locker', when: W, w: 2, rx: 1, trig: 3, cd: 40, scene: 'locker', cond: c => c.g && c.lastWin && c.lastMargin >= 21,
+      title: 'Too easy',
+      text: c => `You won ${c.g.us}-${c.g.them}, and the building has the mood of a school on the last day of term. Somebody has brought a speaker into the training room. The {opp} were not on the field for any of it and will not be impressed.`,
+      choices: [
+        ch('Let them enjoy it',
+          o(3, "They enjoy it until Wednesday morning and then put it away without being asked. You notice that.", { morale: 3, fatigue: -2 }),
+          o(1, "Wednesday comes and the speaker is still on.", { morale: 3, prepO: -1, prepD: -1 })),
+        ch('Show them the bad plays',
+          o(3, "You found fourteen. It takes some of the air out of the room and puts some of the work back in.", { culture: 2, prepO: 1, prepD: 1, morale: -1 }),
+          o(1, "You had to look very hard to find fourteen, and everyone can tell.", { morale: -2 })),
+        ch('Reward the backups who finished it',
+          o(3, "You put their plays up first. Men who never hear their names in that room hear them.", { morale: 2, devAll: 1 }))
+      ] },
+    { id: 'rx_flags', cat: 'football', when: W, roles: HC, w: 2.5, rx: 1, trig: 3, cd: 40, scene: 'practice', cond: c => c.g && c.g.pen >= 10,
+      title: 'Laundry day',
+      text: c => `You were flagged ${q(c.g.pen)} times for ${c.g.peny} yards on Sunday. The replay assistant has set the highlights to music, and you have asked him to unset them.`,
+      choices: [
+        ch('Push-ups for every flag',
+          o(3, "The whole unit goes down for each one, coaches too. By Friday they are policing each other.", { culture: 2, prepO: 1, prepD: 1, fatigue: 2 }),
+          o(1, "They are very strong and still offside.", { fatigue: 3 })),
+        ch('Bring officials to practice',
+          o(3, "Two retired officials throw everything they have. The players hate them, and then they start asking them questions.", { prepO: 2, prepD: 2 }),
+          o(1, "The officials disagree with each other for most of Thursday.", { prepO: 1 })),
+        ch('Blame the crew',
+          o(2, "The locker room likes being defended. The league likes it less and sends an envelope.", { morale: 3, media: -2, owner: -1 }),
+          o(1, "The film is shown on television, slowly, and it is not on your side.", { media: -4, morale: 1 }))
+      ] },
+    { id: 'rx_sacked', cat: 'football', when: W, roles: HO, w: 2.5, rx: 1, trig: 3, cd: 40, scene: 'film', cond: c => c.g && c.g.osk >= 5,
+      title: 'Grass stains',
+      text: c => `{qb} was sacked ${q(c.g.osk)} times on Sunday. He has not complained. He did walk past the line's meeting room this morning at the speed of a much older man.`,
+      choices: [
+        ch('Keep extra men in to block',
+          o(3, "He has time. There are fewer people to throw to, but he can finally see them.", { prepO: 2, injRisk: -.08 }),
+          o(1, "Seven men block four, and somehow the four are still winning on Thursday.", { prepO: -1 })),
+        ch('Get the ball out faster',
+          o(3, "Three steps and gone. The line looks better already, which it finds slightly insulting.", { prepO: 3 }),
+          o(1, "The quick game is quick. It is also four yards at a time.", { prepO: 1 })),
+        ch('Put it on the line, in the room',
+          o(c => up(c.m.culture), "You show all of them, in order, without raising your voice. The veterans take it from there.", { culture: 2, prepO: 2, morale: -1 }),
+          o(1, "Two of the five were the quarterback holding the ball, and everyone in the room knows which two.", { morale: -3, culture: -1 }))
+      ] },
+    { id: 'rx_kicker', cat: 'football', when: W, roles: HC, w: 2.5, rx: 1, trig: 3, cd: 40, subj: 'k', scene: 'practice', cond: c => c.p.pos === 'K' && c.pf.played && s(c).fga - s(c).fgm >= 2,
+      title: 'Wide, and wide again',
+      text: c => `{p} missed ${q(s(c).fga - s(c).fgm)} field goals on Sunday. ${c.lastWin ? 'You won, so people are being kind about it.' : 'You lost, so people are not being kind about it.'} The special teams coach has three phone numbers on a sticky note and has not said what they are for.`,
+      choices: [
+        ch('Tell him the job is his',
+          o(3, "He says thank you and means it. On Friday he makes nineteen of twenty and nobody mentions the other one.", { p: { trust: 5, form: 1, formW: 3 } }),
+          o(1, "He says thank you. He then asks you, twice, if you are sure.", { p: { trust: 3 } })),
+        ch('Bring in kickers for a tryout',
+          o(2, "He kicks on the next field over, out of spite, and puts every ball through.", { p: { form: 2, formW: 3, trust: -4 } }),
+          o(1, "Three strangers kick in the rain while he watches from a window.", { p: { morale: -5, trust: -5, form: -1, formW: 2 } })),
+        ch('Leave him alone with the holder',
+          o(3, "They find it on Thursday. It was the hold, or the plant foot, or the hold. It is gone, in any case.", { p: { form: 1, formW: 3 } }),
+          o(1, "They come back on Thursday with a theory about the laces.", {}))
+      ] }
+  );
+})();

@@ -184,8 +184,8 @@
         (c.p.ovr >= 82 ? "He is still one of the best players you have. That is what makes the meeting awkward." : "The backup has been asking about his own workload in a very friendly way."),
       choices: [
         ch('Sit him this week',
-          o(c => ti(c, 'Competitor', 5, 2), "He practices like he is mad at the grass. The scout team asks if somebody could calm him down.", { p: { form: 2, formW: 4, trust: -3, morale: -4 }, culture: 2, next: { id: 'fb_bench_slump_back', in: 1 } }),
-          o(2, "He goes quiet, and his friends in the locker room go quiet with him.", { p: { morale: -7, trust: -6 }, morale: -2, culture: 1, next: { id: 'fb_bench_slump_back', in: 1 } })),
+          o(c => ti(c, 'Competitor', 5, 2), "He practices like he is mad at the grass. The scout team asks if somebody could calm him down.", { p: { sit: 1, form: 2, formW: 4, trust: -3, morale: -4 }, culture: 2, next: { id: 'fb_bench_slump_back', in: 1 } }),
+          o(2, "He goes quiet, and his friends in the locker room go quiet with him.", { p: { sit: 1, morale: -7, trust: -6 }, morale: -2, culture: 1, next: { id: 'fb_bench_slump_back', in: 1 } })),
         ch('Stick with him publicly',
           o(3, "He exhales. The film is still the film, but his shoulders come down and he starts playing instead of steering.", { p: { trust: 6, morale: 5, form: 1, formW: 3 }, media: -1 }),
           o(c => dn(c.m.culture), "The backups were told performance decides snaps. They would like to know when that starts.", { p: { trust: 5 }, culture: -3, morale: -1 })),
