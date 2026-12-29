@@ -47,7 +47,7 @@ G.newGame = (away, home, o = {}) => {
     g.ts[t] = { ply: 0, yds: 0, py: 0, ry: 0, ra: 0, pa: 0, pc: 0, fd: 0, td3: 0, at3: 0, to: 0, sk: 0, pen: 0, peny: 0, top: 0 };
     for (const p of G.ros(t)) p.gs = null; for (const p of G.pss(t)) p.gs = null;
   }
-  const h = S.T[home], open = g.site ? g.site.open : h.roof === 'open'; g.cold = !g.neutral && h.roof === 'open' && (S.week >= 12 || g.pl) && G.r() < (h.cold || 0) * .27 ? (G.r() < .45 ? 'snow' : 'cold and windy') : ''; if (!g.cold && open && G.r() < .09) g.cold = 'rain';
+  const h = S.T[home], open = g.site ? g.site.open : h.roof === 'open'; g.cold = !g.neutral && h.roof === 'open' && (S.week >= 12 || g.pl) && G.r() < (h.cold || 0) * .27 ? (G.r() < .45 ? 'snow' : 'cold and windy') : ''; if (!g.cold && open && G.r() < .09) g.cold = 'rain'; g.in = !open;
   for (const t of [away, home]) { const op = t === away ? home : away; const us = t === HU.team, sp = S.seenPlan; const pl = op === HU.team && sp && sp.o === t && sp.w === S.week && sp.y === S.year && G.r() < G.filmAcc() ? sp : G.aiPlan(t, g.S[t].u, g.S[op].u); g.S[t].off = us && HU.role !== 'dc' && HU.plan ? HU.plan.off : pl.off; g.S[t].def = us && HU.role !== 'oc' && HU.plan ? HU.plan.def : pl.def; }
   for (const t of [away, home]) { const a = g.S[t], b = g.S[t === away ? home : away]; a.bo += 1.7 + G.fit[a.off](a.u, b.u); a.bd += G.fit[a.def](a.u, b.u); }
   g.rec = G.r() < .5 ? away : home; g.open = g.rec; g.pend = 'kick';
