@@ -249,15 +249,20 @@ function fourthDo(g, call) {
   }
   return punt(g);
 }
-// Punts by field position, from NFL play-by-play 2023 to 2026: [own yard line up to, gross when it stays in play, spread, touchback, fair catch, returned]. The rest are downed or go out of bounds.
-const PUNT = [[20, 50.4, 8, 0, .19, .66], [30, 50, 8, .02, .21, .65], [40, 48.4, 8, .07, .25, .54], [45, 44.1, 7, .14, .36, .33], [50, 41, 6.5, .16, .43, .22], [55, 36.8, 6, .16, .45, .13], [99, 32.7, 6, .21, .36, .08]];
+// Punts by field position, from NFL play-by-play 2023 to 2026: [own yard line up to, gross when it stays in play, spread, touchback].
+const PUNT = [[20, 50.4, 8, 0], [30, 50, 8, .02], [40, 48.4, 8, .07], [45, 44.1, 7, .14], [50, 41, 6.5, .16], [55, 36.8, 6, .16], [99, 32.7, 6, .21]];
+// How a punt ends, by where it comes down (12,600 real punts, 2021 to 2026): [yard line up to, then returned, fair catch, downed for a punt from the kicking team's own 35 or worse, from the 36 to 45, and from the 46 on]. The rest go out of bounds.
+// Nobody waves for a fair catch at the 1 or 2. Returners back away and hope it bounces into the end zone. They do it at the 3 about once in 1,200 fair catches.
+const PEND = [[1, [.24, 0, .65], [.2, 0, .69], [.02, 0, .91]], [2, [.3, 0, .56], [.25, 0, .61], [.03, 0, .79]], [3, [.55, 0, .36], [.37, .01, .47], [.08, .025, .78]], [4, [.6, 0, .32], [.4, .035, .42], [.13, .07, .63]], [5, [.75, 0, .12], [.49, .055, .3], [.2, .15, .46]],
+  [6, [.87, 0, .08], [.59, .12, .23], [.2, .3, .39]], [7, [.84, .01, .1], [.58, .17, .16], [.17, .46, .29]], [8, [.79, .04, .1], [.45, .32, .15], [.14, .59, .19]], [10, [.76, .08, .11], [.45, .37, .09], [.13, .64, .16]], [12, [.72, .14, .08], [.44, .43, .06], [.13, .69, .11]],
+  [15, [.73, .18, .05], [.43, .44, .06], [.12, .67, .11]], [20, [.66, .23, .05], [.36, .45, .07], [.12, .51, .16]], [30, [.6, .25, .07], [.23, .32, .18], [.04, .14, .14]], [100, [.5, .24, .11], [.04, .02, .22], [0, 0, .25]]];
 function punt(g) {
   const t = g.pos, o = g.S[t], op = opp(g, t), from = spot(g), D = 100 - g.yl, z = PUNT.find(x => g.yl <= x[0]), sk = o.u.pn - 76, pu = o.u.pu, rt = retMan(g, op, 'p'), nick = S.T[op].nick; sa(pu, 'pn');
   const end = (yl, team = op) => { newDrive(g, team, clamp(yl, 1, 99)); return spot(g); }, done = () => { endDrive(g, 'Punt'); return otCheck(g); };
   if (G.r() < .004) { runoff(g, 6); if (done()) return finish(g); const at = end(100 - g.yl + G.ri(5, 14)); return say(g, `Blocked! ${nick} get to ${last(pu)}'s punt and take over at the ${at}.`, { kind: 'punt', big: 'int', t: op }); }
   if (G.r() < clamp(z[3] * (1 - sk * .025), 0, .5)) { runoff(g, 7); sa(pu, 'pyd', D); if (done()) return finish(g); end(20); return say(g, `${last(pu)} punts from the ${from} into the end zone. Touchback.`, { kind: 'punt' }); }
-  let L = Math.round(D - G.nrm(z[1] + sk * .16 - (g.cold ? 1.5 : 0), z[2])); if (L < 1) L = G.ri(1, 7); L = Math.min(L, D - 15); const gross = D - L; sa(pu, 'pyd', gross);
-  const pr = z[5] / (1 - z[3]) * (L < 10 ? .3 : 1), pf = z[4] / (1 - z[3]), x = G.r(), hd = `${last(pu)} punts ${gross} yards from the ${from}.`;
+  let L = Math.round(D - G.nrm(z[1] + sk * .16 - (g.cold ? 1.5 : 0), z[2])); if (L < 1) L = G.ri(1, 7); if (L <= 5 && G.r() < .33) L = G.ri(8, 11); L = Math.min(L, D - 15); const gross = D - L; sa(pu, 'pyd', gross);
+  const pe = PEND.find(v => L <= v[0])[g.yl <= 35 ? 1 : g.yl <= 45 ? 2 : 3], pr = pe[0], pf = pe[1], x = G.r(), hd = `${last(pu)} punts ${gross} yards from the ${from}.`;
   if (x < pr) {
     const y = retYds(PRET), td = y === 100, to = td ? 100 : Math.min(97, L + y);
     if (G.r() < pFlag(y)) {
@@ -268,7 +273,7 @@ function punt(g) {
     if (G.r() < .022) { g.ts[op].to++; sa(rt, 'fl'); runoff(g, 9); if (done()) return finish(g); const at = end(100 - L, t); return say(g, `${hd} ${last(rt)} drops it, and ${S.T[t].nick} recover at the ${at}!`, { kind: 'punt', big: 'int' }); }
     const ret = to - L; runoff(g, 12); if (L + ret < 20) sa(pu, 'p20'); if (done()) return finish(g); const at = end(L + ret); return say(g, `${hd} ${ret > 0 ? `${last(rt)} brings it back ${ret} to the ${at}.` : `${last(rt)} is dropped right there at the ${at}.`}`, { kind: 'punt', big: ret >= 30 ? 'big' : '' });
   }
-  runoff(g, 8); if (L < 20) sa(pu, 'p20'); if (done()) return finish(g); const pf2 = G.r() < .034 ? retPen(g, op, 1) : 0, at = pf2 ? spot(g, L, op) : end(L), fly = pf2 ? end(pf2.on(L)) : ''; if (pf2) return say(g, `${hd} ${x < pr + pf ? 'Fair catch' : 'Downed'} at the ${at}, but ${pf2.n.toLowerCase()} on the ${nick} moves them back to the ${fly}.`, { kind: 'pen' }); return say(g, `${hd} ${x < pr + pf ? `Fair catch at the ${at}.` : G.r() < .6 ? `Downed at the ${at}.` : `Out of bounds at the ${at}.`}`, { kind: 'punt', big: L <= 5 ? 'good' : '' });
+  runoff(g, 8); if (L < 20) sa(pu, 'p20'); if (done()) return finish(g); const pf2 = G.r() < .034 ? retPen(g, op, 1) : 0, at = pf2 ? spot(g, L, op) : end(L), fly = pf2 ? end(pf2.on(L)) : ''; if (pf2) return say(g, `${hd} ${x < pr + pf ? 'Fair catch' : 'Downed'} at the ${at}, but ${pf2.n.toLowerCase()} on the ${nick} moves them back to the ${fly}.`, { kind: 'pen' }); return say(g, `${hd} ${x < pr + pf ? `Fair catch at the ${at}.` : x < pr + pf + pe[2] ? `Downed at the ${at}.` : `Out of bounds at the ${at}.`}`, { kind: 'punt', big: L <= 5 ? 'good' : '' });
 }
 function decide(g, k, auto) {
   const w = g.wait; if (!w) return null; g.wait = null; const u = g.usr, s = g.S[u];
