@@ -89,9 +89,9 @@ G.injCap = p => { const n = G.injN(p); return n && n[0].toUpperCase() + n.slice(
 G.injA = n => /^(cramps|back spasms|turf toe|plantar|(bruised|cracked) ribs)/.test(n) ? n : (/^[aeiou]/.test(n) ? 'an ' : 'a ') + n;
 G.backAt = p => {
   const k = p.inj || 0, wk = S.phase === 'week' || S.phase === 'pre', po = S.phase === 'playoffs'; if (!wk && !po) return { nx: S.phase === 'camp' ? 1 + k : k > HEAL ? 1 + k - HEAL : 0 };
-  const now = po ? 19 + S.pr : S.week; let w = now + k; const T = S.T[p.t], out = po && T && !(S.pg || []).some(g => g.a === p.t || g.h === p.t) && !(S.pr === 0 && T.po && T.seed === 1); if (p.ir && !p.ir.ret || out) w = Math.max(w, 23);      // nothing left to come back to this year
+  const now = po ? 19 + S.pr : S.week; let w = now + k; const early = now < 22; if (early && w > 22) w--; const T = S.T[p.t], out = po && T && !(S.pg || []).some(g => g.a === p.t || g.h === p.t) && !(S.pr === 0 && T.po && T.seed === 1); if (p.ir && !p.ir.ret || out) w = Math.max(w, 23);      // nothing left to come back to this year
   if (p.ir && p.ir.ret && w < 23) { let n = IR_MIN - p.ir.n, v = now; for (; n > 0 && v < 23; v++) { const g = v < 19 ? G.gameOf(p.t, v) : 1; if (g && !g.done) n--; } w = Math.max(w, v); }
-  if (w > 22) { const r = k - (23 - now) - HEAL; return { nx: r > 0 ? 1 + r : 0, over: 1 }; } return w > 18 ? { pr: w - 19 } : { w };
+  if (w > 22) { const r = k - ((early ? 24 : 23) - now) - HEAL; return { nx: r > 0 ? 1 + r : 0, over: 1 }; } return w > 18 ? { pr: w - 19 } : { w };
 };
 G.outLab = p => { const b = G.backAt(p); return b.over ? 'Out season' : b.nx == null ? `Out ${p.inj} wk` : b.nx ? `Back Week ${b.nx}` : 'Ready for camp'; };
 G.backNote = p => {

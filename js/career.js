@@ -110,6 +110,7 @@ G.endWeek = () => {                                              // everyone els
     if (S.week % 6 === 0) G.midGrow(); G.aiSignings(); if (S.week <= G.deadline) G.aiTrades(S.week === G.deadline ? 9 : S.week === G.deadline - 1 ? 4 : G.r() < .4 ? 1 : 0); G.fillPS(1); for (const t in S.T) if (G.ai(t) && G.room(t) < 0) { G.capFix(t, S.year, 0); if (G.nAct(t) < 53) G.fixRoster(t); } if (S.week === G.deadline + 1) G.news('The trade deadline has passed.', 'League'); S.week++; if (S.week > 18) { G.startPlayoffs(); } else { G.psRaid(); G.fillPS(1); if (S.week === 18) G.wk18(); else G.flexTV(); }
     if (U.team && U.role === 'hc' && S.phase === 'week' && S.week > 9 && U.hot >= 95 && U.yrs > 0 && G.r() < .22) { G.fired('mid'); return 'fired'; } G.beginWeek(); return S.phase;
   }
+  if (U.team && S.pr === 0 && S.T[U.team].po && S.T[U.team].seed === 1) { U.m.fatigue = clamp(U.m.fatigue - 18, 0, 100); G.meter('morale', 1); }      // the top seed's bye
   G.simPlayoffs(rest); G.tick(); for (const x of S.pg) for (const t of [x.a, x.h]) if (G.ai(t)) G.fixRoster(t); return G.nextRound();
 };
 G.simPlayoffs = gs => { for (const x of gs) { const g = G.newGame(x.a, x.h, { playoff: true, neutral: S.pr === 3, site: G.site(x) }); g.fin(); G.recordGame(x, g); } };
@@ -117,11 +118,13 @@ G.startPlayoffs = () => {
   S.phase = 'playoffs'; S.pr = 0; S.week = 19; S.seeds = { AFC: G.seeds('AFC'), NFC: G.seeds('NFC') }; for (const t in S.T) S.T[t].po = 0; const D = G.divs(); for (const k in D) { S.T[D[k][0]].divw = S.year; D[k].forEach((t, i) => { S.T[t].pl = i + 1; }); } for (const c of ['AFC', 'NFC']) S.seeds[c].forEach((t, i) => { S.T[t].po = 1; S.T[t].seed = i + 1; }); S.pg = []; S.bracket = []; for (const c of ['AFC', 'NFC']) { const s = S.seeds[c]; S.pg.push({ c, a: s[6], h: s[1] }, { c, a: s[5], h: s[2] }, { c, a: s[4], h: s[3] }); }
   if (S.U.team && S.T[S.U.team].po) G.news(`${S.T[S.U.team].nick} are in the playoffs as the ${S.T[S.U.team].seed} seed.`, 'Your team', 1);
 };
+// The week off before the Super Bowl: a second week for injuries and form to clear, and rest for the staff.
+G.sbRest = () => { if (S.sbw === S.year) return; S.sbw = S.year; G.tick(); const U = S.U, g = S.pg[0]; if (U.team && g && (g.a === U.team || g.h === U.team)) { U.m.fatigue = clamp(U.m.fatigue - 18, 0, 100); G.auto(U.team, true); } };
 G.nextRound = () => {
   const w = g => g.as > g.hs ? g.a : g.h; const win = S.pg.map(w); for (const g of S.pg) { S.bracket.push({ r: S.pr, ...g }); S.T[w(g)].po = S.pr + 2; const l = w(g) === g.a ? g.h : g.a; S.T[l].po = S.pr + 1; }
   if (S.pr === 3) { const ch = win[0], ru = ch === S.pg[0].a ? S.pg[0].h : S.pg[0].a; S.T[ch].po = 5; S.T[ch].rings++; const mv = G.sbMvp(ch, Math.min(S.pg[0].as, S.pg[0].hs)); S.champs.push([S.year, ch, ru, `${Math.max(S.pg[0].as, S.pg[0].hs)}-${Math.min(S.pg[0].as, S.pg[0].hs)}`, mv]); G.news(`${G.full(ch)} win the ${S.year} championship, ${Math.max(S.pg[0].as, S.pg[0].hs)}-${Math.min(S.pg[0].as, S.pg[0].hs)} over the ${S.T[ru].nick}.`, 'Championship', 1); for (const p of G.ros(ch)) p.hon.push([S.year, 'Champion']); if (mv) { S.P[mv[0]].hon.push([S.year, 'Super Bowl MVP']); G.news(`${mv[1]} is the Super Bowl MVP: ${mv[3]}.`, ch === S.U.team ? 'Your team' : 'Championship', 1); } if (ch === S.U.team) S.U.ringsHere = (S.U.ringsHere || 0) + 1; const c = S.C[S.T[ch].hc]; if (c) c.sb++; return G.endSeason(); }
   S.pr++; S.week++; const pg = []; if (S.pr < 3) for (const c of ['AFC', 'NFC']) { let l = win.filter(t => S.T[t].conf === c); if (S.pr === 1) l.push(S.seeds[c][0]); l.sort((a, b) => S.T[a].seed - S.T[b].seed); if (S.pr === 1) S.T[S.seeds[c][0]].po = 2; pg.push(...(l.length === 4 ? [{ c, a: l[3], h: l[0] }, { c, a: l[2], h: l[1] }] : [{ c, a: l[1], h: l[0] }])); } else { const a = win.find(t => S.T[t].conf === 'AFC'), n = win.find(t => S.T[t].conf === 'NFC'); pg.push({ c: 'SB', a: S.year % 2 ? n : a, h: S.year % 2 ? a : n }); }
-  S.pg = pg; G.beginWeek(); return 'playoffs';
+  S.pg = pg; if (S.pr === 3) G.sbRest(); G.beginWeek(); return 'playoffs';
 };
 G.PO = ['Missed the playoffs', 'Lost in the wild card round', 'Lost in the divisional round', 'Lost the conference title game', 'Lost the championship game', 'Won the championship'];
 

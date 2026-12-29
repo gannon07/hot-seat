@@ -497,7 +497,7 @@ G.psEv = () => {
 // saves from before clauses existed: other teams' stars get the ones they would have asked for, once
 G.clFix = () => { if (S.clf) return; S.clf = 1; const nt = ['Will Anderson Jr.', 'Justin Herbert', 'Deshaun Watson'], ng = ['Lamar Jackson', 'Dak Prescott']; for (const p of G.all()) { if (!S.T[p.t] || !p.con || p.con.tp !== 'vet') continue; if (nt.includes(p.n) && p.con.s <= 2026) p.con.ntc = 1; if (ng.includes(p.n) && p.con.s <= 2025) p.con.ntag = 1; if (p.t === S.U.team || p.con.s <= 2026) continue; const w = G.clWant(p); if (w.ntc) p.con.ntc = 1; if (w.ntag) p.con.ntag = 1; } };
 G.deskFix = () => {
-  const u = G.ut(); if (!u) return; const full = G.nAct(u) >= 53;
+  const u = G.ut(); if (!u) return; if (S.phase === 'playoffs' && S.pr === 3 && S.pg[0] && !S.pg[0].done) G.sbRest(); const full = G.nAct(u) >= 53;
   for (const e of S.inbox || []) { if (e.done || !e.pi || e.co) continue; const p = S.P[e.pi], end = (x, k) => { e.done = 1; e.auto = 1; e.k = k; e.res = { x, d: [] }; }, nm = p ? p.n : 'He';
     if (e.id === '_ps') { if (p && p.t === u && p.ps) { e.x = e.x.replace(/ You are at 53, so .*$/, '') + (full ? ' You are at 53, so someone would have to go.' : ''); e.o[0] = full ? 'Move him up and choose who goes' : 'Move him up to the 53'; if (!full) e.cut = 0; continue; }
       S.psL = (S.psL || []).filter(z => z.i !== e.pi); if (p && p.t === u) { p.mor = clamp(p.mor + 12, 0, 100); end(`You already moved ${nm} up to your 53, so he turned the ${S.T[e.by].nick} down.`, 0); } else end(`${nm} is no longer on your practice squad, so there is nothing to answer.`, 1); }
