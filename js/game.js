@@ -34,6 +34,7 @@ const sa = (p, k, v = 1) => { if (!p || p.ghost) return; p.gs = p.gs || {}; p.gs
 
 const dayUnits = (g, t) => { G._gd = g.gd[t]; try { return G.units(t); } finally { G._gd = null; } };
 G.newGame = (away, home, o = {}) => {
+  G.homes();
   const g = { away, home, wk: S.week, pl: !!o.playoff, q: 1, clk: 900, sc: { [away]: 0, [home]: 0 }, to: { [away]: 3, [home]: 3 }, qs: { [away]: [0, 0, 0, 0, 0], [home]: [0, 0, 0, 0, 0] }, dn: 0, dist: 10, yl: 30, pos: null, log: [], n: 0, over: false, usr: o.user || null, watch: !!o.watch, ts: {}, drives: [], mom: 0, hurt: [], dec: 0, neutral: !!o.neutral }; g.site = o.site || (g.pl || !S.sched ? null : G.site(S.sched.find(z => z.w === S.week && z.a === away && z.h === home))); if (g.site) g.neutral = true;
   const HU = S.U; g.S = {}; g.gd = { [away]: G.dayList(away), [home]: G.dayList(home) };
   for (const t of [away, home]) {
