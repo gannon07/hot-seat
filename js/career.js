@@ -10,6 +10,7 @@ G.init = o => {
   for (const t in L.teams) { const x = L.teams[t], c = (CI.teams || {})[t] || {}; S.T[t] = { ...x, dep: null, dead: { [START]: c.dead26 || 0 }, roll: { [START]: c.roll || 0 }, w: 0, l: 0, t2: 0, dw: 0, dl: 0, cw: 0, cl: 0, pf: 0, pa: 0, stk: 0, ss: { g: 0, o: 0, d: 0, to: 0, sk: 0 }, lw: (x.w25 + (x.t25 || 0) / 2) / 17, prev: .5, pl: 1, hc: null, oc: null, dc: null, mo: 55, rings: 0 }; S.R[t] = []; S.PS[t] = []; }
   for (const d of Object.values(G.divs0())) d.forEach((t, i) => { S.T[t].pl = i + 1; });
   for (const q of DATA.players) { const p = JSON.parse(JSON.stringify(q)); G.initP(p); S.P[p.i] = p; if (S.T[p.t]) { if (p.ps) S.PS[p.t].push(p.i); else S.R[p.t].push(p.i); if (!p.con) p.con = G.minCon(p); } else p.t = 'FA'; }
+  for (const [i, f] of L.cfa || []) if (S.P[i]) S.P[i].ufa = [START, f];                    // the real free agent moves of spring 2026, for the first compensatory picks
   for (const c of L.coaches) { const i = ++S.nid; const k = { i, n: c.n, role: c.role, t: null, side: c.side, age: c.age || 48, exp: c.exp || 0, w: c.hcW || 0, l: c.hcL || 0, sb: c.sb || 0, off: c.off, def: c.def, dev: c.dev, mot: c.mot, mgmt: c.mgmt, scheme: c.scheme, yr: c.since ? START - c.since : 2, int: c.int || 0 }; if (o.real && c.n === o.real) continue; S.C[i] = k; if (c.t && S.T[c.t]) { k.t = c.t; S.T[c.t][c.role] = i; } }
   S.cyr = 1;
   for (let y = START + 1; y <= START + 3; y++) for (let r = 1; r <= 7; r++) for (const t in S.T) { const tr = (L.picks || []).find(k => k.y === y && k.r === r && k.from === t); S.picks.push({ id: 'k' + (++S.nid), y, r, o: t, t: tr && S.T[tr.to] ? tr.to : t }); }
@@ -130,7 +131,7 @@ G.PO = ['Missed the playoffs', 'Lost in the wild card round', 'Lost in the divis
 
 // ---------- end of season ----------
 G.endSeason = () => {
-  G.wvClear(); G.irReset(); S.phase = 'end'; S.inbox = []; const aw = G.awards(); const U = S.U; S.awards = aw; S.order = Object.keys(S.T).sort((a, b) => S.T[a].po - S.T[b].po || G.cmp(b, a)); if (U.team) G.gradeYear(aw); G.carousel1(); G.coachIn(); G.closeStats(); S.hist.push({ y: S.year, champ: S.champs[S.champs.length - 1], aw: aw.aw, ap: aw.ap, lead: aw.lead, best: Object.keys(S.T).sort(G.cmp).slice(0, 1).map(t => [t, S.T[t].w, S.T[t].l]) });
+  G.wvClear(); G.irReset(); S.phase = 'end'; S.inbox = []; const aw = G.awards(); const U = S.U; S.awards = aw; S.order = Object.keys(S.T).sort((a, b) => S.T[a].po - S.T[b].po || G.cmp(b, a)); G.tagRec(); G.compPicks(); if (U.team) G.gradeYear(aw); G.carousel1(); G.coachIn(); G.closeStats(); S.hist.push({ y: S.year, champ: S.champs[S.champs.length - 1], aw: aw.aw, ap: aw.ap, lead: aw.lead, best: Object.keys(S.T).sort(G.cmp).slice(0, 1).map(t => [t, S.T[t].w, S.T[t].l]) });
   if (U.team) { const f = G.jobCheck(); if (f) G.fired('end'); else { S.inbox = G.rollEvents(1, 'end'); } } G.retirements(); if (S.year - START + 1 >= SEASONS) { S.phase = 'legacy'; S.last = 1; } return S.phase;
 };
 G.letter = v => v >= 96 ? 'A+' : v >= 90 ? 'A' : v >= 86 ? 'A-' : v >= 81 ? 'B+' : v >= 75 ? 'B' : v >= 70 ? 'B-' : v >= 64 ? 'C+' : v >= 57 ? 'C' : v >= 51 ? 'C-' : v >= 44 ? 'D+' : v >= 36 ? 'D' : 'F';
@@ -183,7 +184,7 @@ G.scoutP = (p, big) => { const c = [4, 6, 9][p.sc] || 99; if (p.sc >= 3 || S.vis
 G.toDraft = () => { S.phase = 'draft'; S.dlog = []; S.di = 0; S.inbox = G.ut() ? G.rollEvents(1, 'draft') : []; };
 G.draftStep = () => { if (S.di >= S.dq.length) return null; G.draftTradeUp(); const k = G.asset(S.dq[S.di]); if (!k) { S.di++; return 1; } if (!G.ai(k.t)) return 'you'; const p = G.aiDraftPick(k.t); G.draftTake(p, k); return p; };
 G.toCamp = () => {
-  while (S.di < S.dq.length) { const k = G.asset(S.dq[S.di]); G.draftTake(G.aiDraftPick(k.t), k); } G.undrafted(); S.phase = 'camp'; for (const p of G.all()) p.y0 = p.ovr; G.develop(); G.compPicks(); for (const p of G.all()) if (p.con && p.con.opt && p.con.end === S.year && p.con.tp === 'rookie' && G.ai(p.t)) G.option(p, p.ovr >= 78 || p.pot >= 86); for (const t in S.T) if (G.ai(t)) { S.T[t].dir = G.direction(t); G.capFix(t, S.year, 2000); }
+  while (S.di < S.dq.length) { const k = G.asset(S.dq[S.di]); G.draftTake(G.aiDraftPick(k.t), k); } G.undrafted(); S.phase = 'camp'; for (const p of G.all()) p.y0 = p.ovr; G.develop(); G.cfaFix(); for (const p of G.all()) if (p.con && p.con.opt && p.con.end === S.year && p.con.tp === 'rookie' && G.ai(p.t)) G.option(p, p.ovr >= 78 || p.pot >= 86); for (const t in S.T) if (G.ai(t)) { S.T[t].dir = G.direction(t); G.capFix(t, S.year, 2000); }
   S.U.m.scout = Math.round((S.U.m.scout || 0) * .3); S.U.devAll = 0; if (S.U.team) S.inbox = G.rollEvents(2, 'camp'); for (const q of ['Loyal']) { } for (const p of G.all()) { p.mor = clamp(p.mor + (60 - p.mor) * .35, 0, 100); if (p.inj) { p.inj = Math.max(0, p.inj - HEAL); if (!p.inj) delete p.ij; } if (p.pay && p.pay < S.year && p.t === G.ut() && p.con && p.con.end <= S.year) { p.pay = 0; p.mor = clamp(p.mor - 22, 0, 100); p.tru -= 20; G.meter('culture', -2); G.news(`${p.n} was promised a new deal and does not have one.`, 'Your team', 1); if (p.ovr >= 80) { p.hold = 3; } } }
 };
 G.toPre = () => {

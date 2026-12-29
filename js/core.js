@@ -276,10 +276,19 @@ G.mvPct = (pos, ovr, age) => {                                  // market value,
   return Math.max(v, .3);
 };
 G.mv = (p, y = S.year, ovr = p.ovr) => Math.max(G.minSal(p.ex, y), Math.round(G.cap(y) * G.mvPct(p.pos, ovr, G.age(p)) / 1000) * 10);
-G.tagCost = (pos, y = S.year) => {
-  const k = pos === 'OG' || pos === 'C' ? 'OT' : pos === 'P' ? 'K' : pos; const all = G.all().filter(p => (p.pos === k || (k === 'OT' && ['OG', 'C'].includes(p.pos))) && p.con && p.t !== 'FA');
-  const top = all.map(p => p.con.apy).sort((a, b) => b - a).slice(0, 8); return Math.round(avg(top) * .84 / 10) * 10 || 5000;
-};
+// Franchise tag, by the league's own formula: the average of the five biggest cap hits at the position in each of five seasons, added up and divided by the five salary caps, times the new cap.
+// The five seasons end one before the season being played, because the league works from the last five published amounts. TAGH holds the real averages for 2020 to 2026 ($ thousands); later seasons are recorded as they finish.
+// Computer teams rarely push money back the way real ones do, so their cap hits run high. For those seasons the biggest deals are counted at the share of yearly pay that real top cap hits came to from 2022 to 2026 (TAGR).
+// Edge rushers are listed as ends or linebackers in real life, so the top ones are split between those two pools. That reproduces the official 2026 amounts.
+const CAPH = { 2021: 182500, 2022: 208200, 2023: 224800, 2024: 255400, 2025: 279200 }, TAGH = { QB: [29333, 29672, 33982, 31559, 43062, 47395, 45854], RB: [9531, 9705, 11825, 12833, 10682, 11311, 13161], WR: [18194, 18220, 18266, 21241, 28314, 26809, 29132], TE: [10836, 7364, 11750, 12719, 14779, 16881, 13154], OL: [17490, 15902, 18100, 22243, 24677, 24575, 26790], DT: [20228, 15750, 21717, 23439, 22448, 24458, 30477], CB: [16746, 14351, 16295, 14479, 18930, 17489, 23319], S: [13348, 14556, 14789, 15427, 18817, 15570, 21336], KP: [4887, 4306, 5169, 5279, 5747, 5702, 6175], EDGE: [18903, 17492, 16294, 17403, 23207, 22516, 23530], LB: [19539, 19650, 18194, 20300, 24898, 25775, 27806] };
+const TAGR = { QB: .73, RB: .76, WR: .76, TE: .84, OL: .92, EDGE: .76, DT: .9, LB: .8, CB: .76, S: .9, KP: .99 };
+const tagK = pos => pos === 'OT' || pos === 'OG' || pos === 'C' ? 'OL' : pos === 'K' || pos === 'P' ? 'KP' : pos;
+G.tagTop = () => { const h = {}; for (const p of G.all()) if (S.T[p.t] && p.con && !p.ps) (h[tagK(p.pos)] = h[tagK(p.pos)] || []).push(p.con.apy); const o = {}; for (const k in h) h[k].sort((a, b) => b - a); const e = (h.EDGE || []).slice(0, 10), top = (l, k) => Math.round(avg(l.slice(0, 5)) * TAGR[k]); for (const k in h) o[k] = top(h[k], k); o.EDGE = top(e.filter((_, i) => i % 2), 'EDGE'); o.LB = top(e.filter((_, i) => !(i % 2)).concat(h.LB || []).sort((a, b) => b - a), 'LB'); return o; };
+G.tagRec = () => { (S.tg = S.tg || {})[S.year] = G.tagTop(); };
+G.tagHit = (k, y) => { if (y <= 2025) return TAGH[k][y - 2020]; if (S.tg && S.tg[y]) return S.tg[y][k]; const n = G._tt && G._tt[0] === S.year + S.phase + S.week ? G._tt[1] : (G._tt = [S.year + S.phase + S.week, G.tagTop()])[1]; return (TAGH[k][6] / G.cap(2026) + n[k] / G.cap(S.year)) / 2 * G.cap(y); };      // a season played before the game kept these: between the real level and today's
+G.tagBase = (pos, y = S.year + 1) => { const k = tagK(pos); let a = 0, c = 0; for (let i = 1; i <= 5; i++) { a += G.tagHit(k, y - 1 - i); c += CAPH[y - i] || G.cap(y - i); } return Math.round(a / c * G.cap(y)); };
+// What it costs for one player: never under 120% of this year's cap hit. A third tag in a row is 144%, or the quarterback amount if that is more.
+G.tagCost = p => { const b = G.tagBase(p.pos), h = G.hit(p, S.year); return Math.round(p.con && p.con.tp === 'tag' && p.tgn >= 2 ? Math.max(G.tagBase('QB'), b * 1.2, h * 1.44) : Math.max(b, h * 1.2)); };
 // Build a veteran deal. shape: 'flat' | 'even' (rises a little) | 'back' | 'front'; bonus = signing bonus share of total; voids = void years added
 G.makeCon = (p, yrs, apy, o = {}) => {
   const y0 = o.y0 || S.year, mn = G.minYrs(p, yrs, y0), ms = sum(mn), total = Math.max(Math.round(apy * yrs), ms), gp = clamp(o.gtd ?? .45, 0, 1), voids = o.voids || 0;
