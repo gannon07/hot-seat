@@ -55,6 +55,17 @@ G.newGame = (away, home, o = {}) => {
   g.next = () => step(g); g.decide = (k, a) => decide(g, k, a); g.fin = () => { let x = 0; while (!g.over && x++ < 600) { const e = step(g); if (e.type === 'decision') decide(g, e.def, 1); } return g; };
   return g;
 };
+// Snaps. Every play from scrimmage counts for both sides, and each lineup shares them by depth spot the way real teams do (2021 to 2025): linemen, corners and safeties hardly leave, backs and pass rushers rotate, and better players come off less.
+const SHR = { QB: [1], RB: [.62, .3], WR: [.87, .76, .56, .24], TE: [.74, .4], OL: [.985, .985, .985, .985, .985], EDGE: [.67, .51, .36], DT: [.68, .53, .38], LB: [.95, .82, .5], CB: [.97, .89, .58], S: [.98, .9] };
+G.shareOf = (pos, k, p, q) => { const b = (SHR[pos === 'OT' || pos === 'OG' || pos === 'C' ? 'OL' : pos] || [])[k] || 0; return !b || pos === 'QB' || b > .9 ? b : clamp(b + (pos === 'RB' ? k ? 0 : clamp((p.ovr - (q ? q.ovr : 70) - 6) * .006, -.1, .16) : clamp((p.ovr - 80) * .006, -.08, .12)), .05, .95); };
+const snpAdd = (g, u, k) => { u[k] = (u[k] || 0) + 1; g.us = g.us || []; if (!g.us.includes(u)) g.us.push(u); };
+G.shares = u => ({ o: [[u.qb, 'QB', 0], ...u.rbs.map((p, i) => [p, 'RB', i]), ...u.wrs.map((p, i) => [p, 'WR', i]), ...u.tes.map((p, i) => [p, 'TE', i]), ...u.ol.map(p => [p, 'OT', 0])], d: [...u.eds.map((p, i) => [p, 'EDGE', i]), ...u.dts.map((p, i) => [p, 'DT', i]), ...u.lbs.map((p, i) => [p, 'LB', i]), ...u.cbs.map((p, i) => [p, 'CB', i]), ...u.ss.map((p, i) => [p, 'S', i])] });
+// a season already under way when counting began: earlier games are filled in from starts
+G.snFix = () => { if (S.snf) return; S.snf = 1; for (const t in S.T) { const q = S.T[t].ss; if (q && q.g) q.so = q.sd = q.g * 62; } for (const p of G.all()) if (p.st && p.st.g && S.T[p.t] && SHR[p.pos === 'OT' || p.pos === 'OG' || p.pos === 'C' ? 'OL' : p.pos]) { const k = STARTERS[p.pos] - 1, a = avg([...Array(k + 1).keys()], i => G.shareOf(p.pos, i, p)); p.st.sn = Math.round(((p.st.gs || 0) * a + Math.max(0, p.st.g - (p.st.gs || 0)) * G.shareOf(p.pos, k + 1, p)) * 62); } };
+G.snCount = g => { const got = new Map(), jit = {}; for (const u of g.us || []) { const l = G.shares(u); for (const [side, n] of [['o', u.no || 0], ['d', u.nd || 0]]) if (n) for (const [p, pos, k] of l[side]) { if (!p || p.ghost) continue; const j = jit[p.i] = jit[p.i] || 1 + (G.shareOf(pos, k, p) > .9 ? 0 : clamp(G.nrm(0, .09), -.25, .2)); got.set(p, (got.get(p) || 0) + n * Math.min(1, G.shareOf(pos, k, p, pos === 'RB' ? u.rbs[1] : null) * j)); } if (!g.pl) { const q = S.T[u.t].ss; q.so = (q.so || 0) + (u.no || 0); q.sd = (q.sd || 0) + (u.nd || 0); } } for (const [p, n] of got) { const z = g.pl ? (p.pst = p.pst || {}) : (p.st = p.st || {}); z.sn = (z.sn || 0) + Math.round(n); } };
+G.snTeam = (t, pos) => { const q = S.T[t] && S.T[t].ss; return q ? (DEFP.includes(pos) ? q.sd : q.so) || 0 : 0; };
+// share of his team's snaps this season, 0 to 100
+G.snapPct = p => { const n = G.snTeam(p.t, p.pos); return n && p.st && p.st.sn ? Math.min(100, p.st.sn / n * 100) : 0; };
 const opp = (g, t) => t === g.away ? g.home : g.away;
 const mmss = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.max(0, Math.round(s)) % 60).padStart(2, '0');
 const spot = (g, yl = g.yl, t = g.pos) => yl === 50 ? 'midfield' : yl > 50 ? `${opp(g, t)} ${100 - yl}` : `${t} ${yl}`;
@@ -339,10 +350,10 @@ const SHORT = [[.3, .3, .1], [.14, .14, .19], [.23, .23, .22], [.26, .16, .2]];
 const qmob = p => p.sk[5] || 65;
 function play(g, go4) {
   const t = g.pos, op = opp(g, t), o = g.S[t], d = g.S[op], O = OPLAN[o.off], D = DPLAN[d.def], u = o.u, v = d.u, T = g.ts[t], diff = lead(g, t), late = g.q === 4 || g.q >= 5; g.n++;
-  const ex = ((EDGE_M[o.off] || {})[d.def] || 0), A = o.bo - d.bd + ex * 1.6 + (g.mom * (t === g.home ? 1 : -1)) * .25; const run0 = g.run; g.run = false; if (G.r() < FLAG) { const f = flag(g, run0); if (f) return f; } T.ply++; if (g.dr) g.dr.ply++;
+  const ex = ((EDGE_M[o.off] || {})[d.def] || 0), A = o.bo - d.bd + ex * 1.6 + (g.mom * (t === g.home ? 1 : -1)) * .25; const run0 = g.run; g.run = false; if (G.r() < FLAG) { const f = flag(g, run0); if (f) return f; } T.ply++; if (g.dr) g.dr.ply++; const sn0 = u, sn1 = v; snpAdd(g, sn0, 'no'); snpAdd(g, sn1, 'nd');
   if (g.dn === 3) T.at3++;
   const sit = sitFor(g), hurry = !sit && ((g.q >= 5 && !g.pl && (diff < 0 && g.clk < 180 || diff === 0 && g.clk < 120)) || (late && diff < 0 && g.clk < 240) || (g.q === 4 && diff === 0 && g.clk <= 100 && g.yl > 25) || (g.q === 2 && g.clk <= 120) || (late && diff <= -9 && g.clk < 480)), bleed = late && diff > 0 && g.clk < 300;
-  if (bleed && g.clk <= (g.dn <= 1 ? 120 : g.dn === 2 ? 78 : 40) && g.dn < 4 && g.to[op] === 0) { g.clk = 0; T.ply--; return say(g, `${S.T[t].nick} take a knee. That will do it.`, { kind: 'q' }); }
+  if (bleed && g.clk <= (g.dn <= 1 ? 120 : g.dn === 2 ? 78 : 40) && g.dn < 4 && g.to[op] === 0) { g.clk = 0; T.ply--; u.no--; v.nd--; return say(g, `${S.T[t].nick} take a knee. That will do it.`, { kind: 'q' }); }
   let pp = g.dist <= 1 ? [.24, .22, .17, .16][g.dn - 1] : g.dn === 1 ? .5 : g.dn === 2 ? (g.dist >= 7 ? .63 : g.dist <= 3 ? .4 : .55) : g.dn === 3 ? (g.dist >= 5 ? .92 : g.dist >= 3 ? .8 : .6) : g.dist > 2 ? .92 : .81;
   pp += O.pass + (o.adjP || 0) + (u.q + u.recv - u.rb - u.rush) * .003 + (g.cold ? -.05 : 0); if (hurry && !(g.q >= 5 && diff === 0 && g.clk > 40)) pp = g.clk > 120 && diff >= -8 ? .8 : .9; if (sit) pp = sitPass(g); if (bleed) pp = Math.min(pp, g.dn === 3 && g.dist > 5 ? .55 : .2); else if (g.q === 4 && diff > 10) pp -= .2; if (g.yl > 96 && g.dist <= 2) pp -= .15;
   const soft = g.q === 4 && g.clk <= 300 && diff <= -4 && diff >= -8 ? .06 : 0;   // defenses protecting a one-score lead give up the short stuff
@@ -428,6 +439,7 @@ function injure(g, u, v) {
 G.settle = g => {
   const a = g.away, h = g.home, A = S.T[a], H = S.T[h], sa_ = g.sc[a], sh = g.sc[h];
   if (!g.pl) { const w = sa_ > sh ? 1 : sa_ < sh ? -1 : 0; const f = (T, O, s, x) => { if (s > 0) T.w++; else if (s < 0) T.l++; else T.t2++; if (T.div === O.div && T.conf === O.conf) { if (s > 0) T.dw++; else if (s < 0) T.dl++; } if (T.conf === O.conf) { if (s > 0) T.cw++; else if (s < 0) T.cl++; } T.stk = s === 0 ? 0 : Math.sign(T.stk) === s ? T.stk + s : s; }; f(A, H, w); f(H, A, -w); A.pf += sa_; A.pa += sh; H.pf += sh; H.pa += sa_; }
+  G.snFix(); G.snCount(g);
   for (const t of [a, h]) for (const p of G.irs(t)) p.ir.n++;
   if (!g.pl) for (const t of [a, h]) for (const i of g.gd[t].el) { const p = S.P[i]; p.elv = (p.elv || 0) + 1; G.addDead(t, S.year, G.minSal(p.ex) / 18); }       // one week of minimum pay counts on the cap
   if (!S.gr || S.gr.y !== S.year) { S.gr = { y: S.year, l: [] }; for (const p of G.all()) delete p.gl; }
