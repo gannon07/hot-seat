@@ -215,9 +215,9 @@ G.powerUpdate = () => { S.pw = {}; const l = Object.keys(S.T).map(t => { const T
 // ---------- pick and player trade value (1.01 = 1000 points) ----------
 G.chart = n => 1000 * (.75 * Math.exp(-.045 * (n - 1)) + .25 * Math.exp(-.0112 * (n - 1)));
 G.pickN = pk => { if (pk.n) return pk.n; const yrs = pk.y - G.draftY(), f = [.82, .42, .2, .1][yrs] ?? .1, r = 33 - ((S.pw && S.pw[pk.o]) || 16); return (pk.r - 1) * 32 + 16.5 + (pk.c ? 18 : (r - 16.5) * f); };
-G.pickV = (pk, dir) => { const yrs = pk.y - G.draftY(); let v = G.chart(G.pickN(pk)) * Math.pow(dir === 'tank' ? .9 : dir === 'rebuild' ? .87 : dir === 'contend' ? .72 : .8, yrs); return v * ({ contend: .9, push: .96, middle: 1, rebuild: 1.1, tank: 1.16 }[dir] || 1); };
+G.pickV = (pk, dir) => { const yrs = pk.y - G.draftY(); let v = G.chart(G.pickN(pk)) * Math.pow(dir === 'tank' ? .9 : dir === 'rebuild' ? .87 : dir === 'contend' ? .72 : .8, yrs); v *= { contend: .9, push: .96, middle: 1, rebuild: 1.1, tank: 1.16 }[dir] || 1; const c = G.cx && G.cx[pk.id]; return c ? v * (c.up ? 1 - c.p : c.p) + (c.up ? G.pickV(G.asset(c.up), dir) * c.p : 0) : v; };
 G.pickName = pk => pk.n ? `${pk.y} round ${pk.r}, pick ${pk.n}` : `${pk.y} round ${pk.r}${pk.o !== pk.t ? ` (${S.T[pk.o].nick})` : ''}${pk.c ? ' comp' : ''}`;
-G.picksOf = t => S.picks.filter(k => k.t === t && k.y <= G.draftY() + 2 && !k.used).sort((a, b) => a.y - b.y || a.r - b.r);
+G.picksOf = t => S.picks.filter(k => k.t === t && k.y <= G.draftY() + 2 && !k.used && !k.lk).sort((a, b) => a.y - b.y || a.r - b.r);
 G.proj = (p, i) => { const a = G.age(p), pk = PEAK[p.pos]; let o = p.ovr; for (let k = 0; k < i; k++) o += a + k < 27 ? Math.max(0, p.pot - o) * .3 : a + k >= pk ? -(p.pos === 'RB' ? 2.4 : 1.3) : 0; return o; };
 // out for the rest of this season, and the share of next season he is set to miss
 G.outYr = p => (p.inj > 0 || !!p.ir) && ['pre', 'week', 'playoffs'].includes(S.phase) && !!G.backAt(p).over;
@@ -318,20 +318,65 @@ G.tradeBlock = (a, b, ga, gb) => {                              // hard rule pro
     if (t === G.ut()) { const c = G.tradeNeed(t, out, inn).cap; if (c && c > sum(G.act(t).filter(p => !out.includes(p.i)).map(p => Math.max(0, G.hit(p, y) - G.dead(p, y)[0])))) return `You would be ${G.money(c)} over the cap, more than you could clear with cuts.`; }
   } return '';
 };
-G.trade = (a, b, ga, gb, ai) => {
-  const y = G.capY(), nm = (l) => l.map(x => typeof x === 'string' ? G.pickName(G.asset(x)) : S.P[x].n).join(', ') || 'nothing'; const txt = `${S.T[a].nick} send ${nm(ga)} to the ${S.T[b].nick} for ${nm(gb)}.`; const vA = { i: 0, o: 0 };
+G.trade = (a, b, ga, gb, ai, cd) => {
+  if (cd && Object.keys(G.cdFix(cd, a, b, ga, gb, 1)).length) { const c = JSON.parse(JSON.stringify(cd)); return G.withCd('', c, () => G.trade(a, b, ga, gb, ai)), G.cdFile(c, a, b, ga); }
+  const y = G.capY(), nm = (l) => l.map(x => typeof x === 'string' ? G.pickName(G.asset(x)) + (G.cx && G.cx[x] ? ' (conditional)' : '') : S.P[x].n).join(', ') || 'nothing'; const txt = `${S.T[a].nick} send ${nm(ga)} to the ${S.T[b].nick} for ${nm(gb)}.`; const vA = { i: 0, o: 0 };
   const uT = G.ut(), mine = a === uT ? gb : b === uT ? ga : null, theirs = a === uT ? ga : b === uT ? gb : null; const rec = mine ? { got: mine.map(x => ({ x, v: Math.round(typeof x === 'string' ? G.pickV(G.asset(x)) : G.pv(S.P[x])) })), gave: theirs.map(x => ({ x, v: Math.round(typeof x === 'string' ? G.pickV(G.asset(x)) : G.pv(S.P[x])) })), txt, with: a === uT ? b : a, vi: 0, vo: 0 } : null;
   const mv = (l, from, to) => { for (const x of l) { if (typeof x === 'string') { G.asset(x).t = to; continue; } const p = S.P[x], fr = G.paidP(p, y), at = G.paid(y); { const [da, db] = G.deadTr(p, y); G.addDead(from, y, da); G.addDead(from, y + 1, db); } if (S.year < y) G.addDead(from, S.year, G.hit(p, S.year)); if (p.con) { p.con.y = p.con.y.filter(r => r[0] < y ? false : !r[5]).map(r => { const k = r[0] === y ? 1 - fr : 1; return [r[0], Math.round(r[1] * k), 0, Math.round(r[3] * k), Math.round(r[4] * k), 0]; }); p.con.fr = at > 0 ? [y, at] : undefined; if (S.year < y) { p.con.y.unshift([S.year, 0, 0, 0, 0, 0]); } } const wasPS = p.ps; G.place(p, to); p.trd = [...(p.trd || []), [from, y, 0]]; if (wasPS && !p.con) p.con = G.minCon(p); p.req = 0; p.hold = 0; p.mor = clamp(p.mor * .4 + 38, 0, 100); p.tru = 55; } };
   mv(ga, a, b); mv(gb, b, a); G.auto(a, a === uT); G.auto(b, b === uT); const big = [...ga, ...gb].some(x => typeof x === 'string' ? G.asset(x).r === 1 : S.P[x].ovr >= 84);
   G.news('Trade: ' + txt, 'Trade', big ? 1 : 0); for (const x of [...ga, ...gb]) if (typeof x !== 'string' && S.P[x].con && S.P[x].con.ntc) G.news(`${S.P[x].n} agreed to waive his no-trade clause to join the ${S.T[S.P[x].t].nick}.`, S.P[x].t === uT ? 'Your team' : 'Trade', 1); if (rec) { rec.vi = sum(rec.got, z => z.v); rec.vo = sum(rec.gave, z => z.v); G.log('trade', null, uT, rec); }
   for (const t of [a, b]) if (t !== uT || S.U.mode === 'coach') { G.fixRoster(t); if ((G.ai(t) ? G.room(t, y) : G.space(t, y)) < 0) { G.capFix(t, y, 0); G.fixRoster(t); } }
 };
+// ---------- conditional picks ----------
+// A pick sent for a player can go up to a better one, or only change hands at all, if something happens in the next season he plays: he starts enough games, hits a number, makes All-Pro, or his new team gets far enough.
+// Everything is settled when that season ends, so only picks from later drafts can carry a condition. Until then both picks are held (lk) and cannot be traded.
+// Odds come from 18 simulated seasons: how often projected starters start that share of games, how often each power ranking gets that far, and how often each rating reaches the numbers.
+const CDST = [[0, .97], [.35, .95], [.53, .92], [.59, .89], [.71, .84], [.76, .8], [.82, .75], [.94, .56], [1, .4], [1.01, 0]], CDPO = { po: [[1, .92], [3.5, .72], [6.5, .6], [10.5, .56], [14.5, .5], [18.5, .42], [22.5, .31], [26.5, .2], [30.5, .07], [32, .05]], cc: [[1, .4], [3.5, .3], [6.5, .2], [10.5, .15], [14.5, .11], [18.5, .08], [22.5, .03], [26.5, .01], [32, 0]], sb: [[1, .28], [3.5, .18], [6.5, .1], [10.5, .06], [14.5, .04], [18.5, .03], [22.5, .01], [32, 0]] };
+const CDS = { QB: [['py', 4000, [.11, .27, .44, .57, .64]], ['py', 4500, [.01, .07, .12, .22, .42]]], RB: [['ry', 1000, [.15, .4, .56, .67, .81]], ['ry', 1300, [.03, .08, .13, .15, .38]]], WR: [['rey', 1000, [.05, .29, .5, .7, .81]], ['rey', 1300, [0, .05, .15, .28, .48]]], TE: [['rey', 700, [.2, .41, .6, .64, .85]], ['rey', 900, [.01, .05, .15, .21, .52]]], EDGE: [['sk', 8, [.33, .49, .58, .63, .73]], ['sk', 10, [.17, .27, .35, .38, .53]]], DT: [['sk', 6, [.19, .3, .32, .36, .44]]] }, CDW = { py: 'throws for', ry: 'runs for', rey: 'has', sk: 'gets' }, CDU = { py: ' yards', ry: ' yards', rey: ' receiving yards', sk: ' sacks' };
+const lerpT = (l, x) => { if (x <= l[0][0]) return l[0][1]; for (let i = 1; i < l.length; i++) if (x <= l[i][0]) { const [a, u] = l[i - 1], [b, v] = l[i]; return u + (v - u) * (x - a) / (b - a); } return l[l.length - 1][1]; };
+G.cdY = () => ['end', 'staff', 'resign'].includes(S.phase) ? S.year + 1 : S.year;       // the season conditions are about
+G.cdLeft = t => S.phase === 'week' ? S.sched.filter(x => !x.done && (x.a === t || x.h === t)).length : 17;
+G.cdTeam = (t, c) => { const r = (S.pw && S.pw[t]) || 16, b = lerpT(CDPO[c], r); if (S.phase !== 'week') return ['pre', 'camp'].includes(S.phase) ? b : b * .6 + { po: .44, cc: .125, sb: .063 }[c] * .4; const w = 1 - G.cdLeft(t) / 17, base = lerpT(CDPO.po, r), cl = S.week >= 10 ? G.clinch()[t] : ''; const po = cl === 'e' ? 0 : cl ? 1 : base * (1 - w) + (G.seeds(S.T[t].conf).includes(t) ? .85 : .15) * w; return c === 'po' ? po : b * Math.min(1.8, po / Math.max(.05, base)); };
+// what can be asked of player p on team b, with the odds of each
+G.cdOpts = (p, b) => {
+  const L = G.cdLeft(b), av = Math.max(0, L - (p.inj ? S.phase === 'week' ? p.inj : G.missNx(p) * 17 : 0)), st = G.ros(b).filter(q => q.pos === p.pos && q !== p && !q.ps && q.ovr >= p.ovr).length < STARTERS[p.pos], o = [], add = (c, n, v) => { if (v >= .03 && v <= .97) o.push({ c, n, i: p.i, b, p: Math.round(v * 100) / 100 }); }; if (L < 3) return o;
+  const gs = n => st ? lerpT(CDST, n / Math.max(.5, av)) : .1 * (n / L < .6 ? 1 : .4), k = Math.ceil(L * .5), po = G.cdTeam(b, 'po'); add('gs', k, gs(k)); { const n = Math.round(L * .8); if (n > k) add('gs', n, gs(n)); }
+  for (const [s, n, l] of CDS[p.pos] || []) { const m = s === 'sk' ? Math.max(1, Math.round(n * L / 17)) : Math.round(n * L / 17 / 50) * 50; add(s, m, l[p.ovr < 75 ? 0 : p.ovr < 80 ? 1 : p.ovr < 85 ? 2 : p.ovr < 90 ? 3 : 4] * (st ? 1 : .15) * Math.min(1, av / L)); }
+  if (p.ovr >= 85 && p.pos !== 'P' && L >= 9) add('ap', 0, (p.ovr >= 95 ? .25 : p.ovr >= 90 ? .09 : .04) * (st ? 1 : 0)); add('po', 0, po); add('gp', k, gs(k) * po); add('cc', 0, G.cdTeam(b, 'cc')); add('sb', 0, G.cdTeam(b, 'sb')); return o;
+};
+G.cdSame = (a, b) => a.c === b.c && a.n === b.n && a.i === b.i;
+G.cdTxt = d => { const n = S.P[d.i] ? S.P[d.i].n : 'the player', T = `the ${S.T[d.b].nick}`, more = d.g0 && Object.values(d.g0).some(Boolean) || !d.g0 && S.phase === 'week' && S.week > 1 ? ' more' : ''; return d.c === 'gs' ? `${n} starts ${d.n}${more} games` : d.c === 'gp' ? `${n} starts ${d.n}${more} games and ${T} make the playoffs` : d.c === 'ap' ? `${n} makes All-Pro` : d.c === 'po' ? `${T} make the playoffs` : d.c === 'cc' ? `${T} reach the conference championship` : d.c === 'sb' ? `${T} reach the Super Bowl` : `${n} ${CDW[d.c]} ${d.n.toLocaleString('en-US')}${more}${CDU[d.c]}`; };
+G.cdSt = (d, k) => { const p = S.P[d.i]; return Math.max(0, ((p && p.st && p.st[k]) || 0) - ((d.g0 && d.g0[k]) || 0)); };
+G.cdMet = d => { const p = S.P[d.i], po = S.T[d.b].po || 0; return d.c === 'gs' ? G.cdSt(d, 'gs') >= d.n : d.c === 'gp' ? G.cdSt(d, 'gs') >= d.n && po >= 1 : d.c === 'ap' ? !!(p && p.hon.some(h => h[0] === d.y && h[1] === 'All-Pro')) : d.c === 'po' ? po >= 1 : d.c === 'cc' ? po >= 3 : d.c === 'sb' ? po >= 4 : G.cdSt(d, d.c) >= d.n; };
+// which picks of team t can carry a condition, and what each could turn into
+G.cdOk = k => k && !k.n && !k.lk && !k.used && k.y > G.cdY();
+G.cdUps = (k, out = []) => G.picksOf(k.t).filter(z => z !== k && G.cdOk(z) && !out.includes(z.id) && G.pickV(z) > G.pickV(k) * 1.12).sort((a, b) => (a.y !== k.y) - (b.y !== k.y) || G.pickV(a) - G.pickV(b));
+// Prices a deal with its conditions. The other team shades the odds its own way.
+G.withCd = (t, cd, f) => { const ks = Object.keys(cd || {}); if (!ks.length) return f(); G.cx = {}; G.cxu = ks.map(k => cd[k].up).filter(Boolean); for (const k of ks) { const a = G.asset(k), d = cd[k]; if (a) G.cx[k] = { up: d.up, p: clamp(d.p * (!t ? 1 : a.t === t ? 1.05 : .93), 0, 1) }; } try { return f(); } finally { G.cx = null; G.cxu = null; } };
+// drops conditions that no longer fit the deal: { pick id: { up, c, n, i, b, p } }
+G.cdFix = (cd, a, b, ga, gb, fin) => { for (const k in cd) { const d = cd[k], x = G.asset(k), mine = ga.includes(k), z = d.up && G.asset(d.up), pl = mine ? gb : ga; if (!x || !mine && !gb.includes(k) || !G.cdOk(x) || !pl.includes(d.i) || d.b !== (mine ? a : b) || d.up && (!z || z.t !== x.t || !G.cdOk(z) || ga.includes(d.up) || gb.includes(d.up) || Object.keys(cd).some(q => q !== k && cd[q].up === d.up))) { delete cd[k]; continue; } const o = G.cdOpts(S.P[d.i], d.b).find(q => G.cdSame(q, d)); if (o) d.p = o.p; else if (!fin) delete cd[k]; } return cd; };
+// after the trade: put the conditions on file and hold the picks
+G.cdFile = (cd, a, b, ga) => { for (const k in cd) { const d = cd[k], x = G.asset(k), pay = ga.includes(k) ? a : b, to = pay === a ? b : a, y = G.cdY(), p = S.P[d.i], id = 'c' + (++S.nid); if (!d.up) x.t = pay; x.lk = id; if (d.up) G.asset(d.up).lk = id; (S.cds = S.cds || []).push({ id, k, up: d.up || null, c: d.c, n: d.n, i: d.i, b: d.b, pay, to, y, g0: y === S.year && p.st ? { gs: p.st.gs || 0, py: p.st.py || 0, ry: p.st.ry || 0, rey: p.st.rey || 0, sk: p.st.sk || 0 } : null }); } };
+G.cdDone = () => {
+  const u = G.ut(); for (const d of (S.cds || []).filter(d => d.y <= S.year)) {
+    const x = G.asset(d.k), z = d.up && G.asset(d.up), ok = d.y === S.year && G.cdMet(d), rd = k => `${k.y} round ${k.r} pick`, us = d.pay === u || d.to === u; if (x) delete x.lk; if (z) delete z.lk; if (!x) continue;
+    if (d.up) { if (ok && z) { x.t = d.pay; z.t = d.to; } } else if (ok) x.t = d.to;
+    for (const e of S.txn) if (e.k === 'trade' && e.got && e.gave) for (const l of ['got', 'gave']) { const q = e[l].findIndex(w => w.x === d.k); if (q < 0) continue; if (d.up && ok && z) e[l][q].x = d.up; else if (!d.up && !ok) e[l].splice(q, 1); }
+    const P = S.T[d.pay].nick, Q = S.T[d.to].nick, why = G.cdTxt(d); G.news(ok ? `Trade condition met (${why}). The ${Q} get the ${P}' ${d.up && z ? `${rd(z)} instead of the ${rd(x)}` : rd(x)}.` : `Trade condition not met (${why}). ${d.up ? `The ${Q} keep the ${rd(x)}.` : `The ${P} keep their ${rd(x)}.`}`, us ? 'Your team' : 'Trade', us ? 1 : 0);
+  } S.cds = (S.cds || []).filter(d => d.y > S.year);
+};
+// Some offers for one of your players come with a condition: a lesser pick now that can grow into more than the plain offer.
+G.cdOffer = o => {
+  if (!o || o.cd || o.wants.length !== 1 || typeof o.wants[0] === 'string' || G.r() > .6) return o; const p = S.P[o.wants[0]], ks = o.gives.filter(a => typeof a === 'string' && G.cdOk(G.asset(a))).sort((a, b) => G.pickV(G.asset(b)) - G.pickV(G.asset(a))); if (!ks.length) return o; const X = G.asset(ks[0]), V = G.pickV(X), rest = o.gives.filter(a => a !== X.id), l = [];
+  const op = G.cdOpts(p, o.t).filter(d => d.p >= .25 && d.p <= .85), pk = G.picksOf(o.t).filter(k => G.cdOk(k) && !rest.includes(k.id) && k.y === X.y); for (const lo of pk) { const v = G.pickV(lo); if (v >= V || v < V * .3) continue; for (const hi of pk) { const w = G.pickV(hi); if (hi === lo || w < V || hi.r === lo.r) continue; for (const d of op) { const e = v * (1 - d.p) + w * d.p; if (e > V * .97 && e < V * 1.15) l.push({ ...o, gives: [lo.id, ...rest], cd: { [lo.id]: { ...d, up: hi.id } } }); } } }
+  for (const q of G.shuffle(l).slice(0, 6)) if (G.withCd(q.t, q.cd, () => G.judge(q.t, q.wants, q.gives)).ok) return q; return o;
+};
 // What would the AI team want added? Tries the user's picks first, then players.
 G.sweeten = (t, gets, gives, ut) => {
-  const j = G.judge(t, gets, gives); if (j.ok) return { ok: 1 }; if (j.room < 0 && -j.room > G.flex(t) * .85) return { no: j.why[0] }; const pool = [...G.picksOf(ut).map(k => k.id), ...G.ros(ut).filter(p => p.ovr >= 68 && !p.inj && !p.ir && !G.noBack(p, t)).map(p => p.i)].filter(a => !gets.includes(a)); let best = null;
+  const j = G.judge(t, gets, gives); if (j.ok) return { ok: 1 }; if (j.room < 0 && -j.room > G.flex(t) * .85) return { no: j.why[0] }; const pool = [...G.picksOf(ut).map(k => k.id), ...G.ros(ut).filter(p => p.ovr >= 68 && !p.inj && !p.ir && !G.noBack(p, t)).map(p => p.i)].filter(a => !gets.includes(a) && !(G.cxu && G.cxu.includes(a))); let best = null;
   const tryIt = add => { const q = G.judge(t, gets.concat(add), gives); if (q.ok) { const c = sum(add, a => typeof a === 'string' ? G.pickV(G.asset(a)) : Math.max(0, G.pv(S.P[a])) * 1.05); if (!best || c < best.c) best = { add, c }; } };
   for (const a of pool) tryIt([a]); const over = () => !best || best.c > Math.max(j.gap * 1.35, 60);      // one piece that costs far more than the gap is a bad ask, so packages of picks get a look too
-  if (over()) { const pk = G.picksOf(ut).filter(k => !gets.includes(k.id)).sort((a, b) => G.pickV(b) - G.pickV(a)).slice(0, 14).map(k => k.id); for (let i = 0; i < pk.length; i++) for (let k = i + 1; k < pk.length; k++) tryIt([pk[i], pk[k]]); if (over()) for (let i = 0; i < Math.min(7, pk.length); i++) for (let k = i + 1; k < Math.min(9, pk.length); k++) for (let m = k + 1; m < pk.length; m++) tryIt([pk[i], pk[k], pk[m]]);
+  if (over()) { const pk = G.picksOf(ut).filter(k => !gets.includes(k.id) && !(G.cxu && G.cxu.includes(k.id))).sort((a, b) => G.pickV(b) - G.pickV(a)).slice(0, 14).map(k => k.id); for (let i = 0; i < pk.length; i++) for (let k = i + 1; k < pk.length; k++) tryIt([pk[i], pk[k]]); if (over()) for (let i = 0; i < Math.min(7, pk.length); i++) for (let k = i + 1; k < Math.min(9, pk.length); k++) for (let m = k + 1; m < pk.length; m++) tryIt([pk[i], pk[k], pk[m]]);
     if (over()) { const pl = pool.filter(a => typeof a !== 'string' && G.pv(S.P[a]) > 0).sort((a, b) => G.pv(S.P[b]) - G.pv(S.P[a])).slice(0, 12); for (const a of pl) for (let i = 0; i < Math.min(8, pk.length); i++) { tryIt([a, pk[i]]); for (let k = i + 1; k < Math.min(8, pk.length); k++) tryIt([a, pk[i], pk[k]]); } } }
   return best ? { add: best.add } : { no: 'Nothing you have closes that gap.' };
 };
@@ -378,7 +423,7 @@ G.aiOffers = () => {                                             // incoming cal
   const u = G.ut(); if (!G.gm() || !G.canTrade()) return null; const ud = S.T[u].dir || G.direction(u), win = ud === 'contend' || ud === 'push';
   if (win && G.r() < (ud === 'contend' ? .88 : .65)) { const o = G.sellCall(u); if (o) return o; }
   const mine = G.ros(u).filter(p => !p.block && p.ovr >= 73 && !p.inj && !p.ir && !(p.pos === 'QB' && p.ovr > 82) && G.pv(p) > 15); if (!mine.length) return null; const p = G.wpick(mine, x => (G.expiring(x) ? 2 : 1) * (x.req ? 5 : 1) * (S.T[u].dir === 'tank' || S.T[u].dir === 'rebuild' ? (G.age(x) > 27 ? 3 : 1) : 1)); let l = G.shop([p.i], u); if (win) l = l.filter(o => o.gives.some(a => typeof a !== 'string' && G.tfit(S.P[a], u, [p.i]).k === 'start'));      // nobody offers a contender picks alone for a player it needs
-  return l.length ? { ...G.pick(l.slice(0, 3)), y: S.year } : null;
+  return l.length ? { ...G.cdOffer(G.pick(l.slice(0, 3))), y: S.year } : null;
 };
 
 // The user's own trade block. Listed players draw calls every week, from up to three teams at a time, busiest near the deadline.
@@ -386,7 +431,7 @@ const BLK_MAX = 8;
 G.blkList = () => G.gm() ? G.ros(G.ut()).filter(p => p.block).sort((a, b) => b.ovr - a.ovr) : [];
 G.blkOffer = (p, ch) => {
   if (G.r() > ch || p.ir) return 0; const u = G.ut(), on = S.offers.filter(o => o.wants.includes(p.i)); if (on.length >= 3) return 0; const l = G.shop([p.i], u).filter(o => !on.some(z => z.t === o.t)); if (!l.length) return 0;
-  S.offers.push({ ...G.wpick(l.slice(0, 4), o => 4 - l.indexOf(o)), y: S.year, ...(S.phase === 'week' ? { w: S.week } : {}) }); return 1;
+  S.offers.push({ ...G.cdOffer(G.wpick(l.slice(0, 4), o => 4 - l.indexOf(o))), y: S.year, ...(S.phase === 'week' ? { w: S.week } : {}) }); return 1;
 };
 G.blkCalls = () => { if (!G.gm() || !G.canTrade()) return; S.offers = S.offers || []; const late = S.phase === 'week' && S.week >= G.deadline - 1; for (const p of G.blkList()) { G.blkOffer(p, late ? .95 : .6); G.blkOffer(p, late ? .7 : .2); } };
 // how many teams he would clearly improve and that would make an offer today, worked out once a week per player
